@@ -6,9 +6,9 @@ interface SparklineProps {
 
 export function Sparkline({ stock }: SparklineProps) {
   const points = [stock.last_close, ...stock.forecast.map((d) => d.close)];
-  const width = 92;
-  const height = 34;
-  const padX = 3;
+  const width = 84;
+  const height = 28;
+  const padX = 4;
   const padY = 4;
 
   const min = Math.min(...points);
@@ -43,19 +43,27 @@ export function Sparkline({ stock }: SparklineProps) {
         y1={baseY}
         x2={width - padX}
         y2={baseY}
-        stroke="var(--border-strong)"
+        stroke="var(--rule-strong)"
         strokeWidth="1"
-        strokeDasharray="2 3"
+        strokeDasharray="1.5 2.5"
       />
       <path
         d={linePath}
         fill="none"
         stroke={stroke}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeWidth="1.5"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
       />
-      <circle cx={endX} cy={endY} r="2.75" fill={stroke} />
+      <circle
+        cx={toX(0)}
+        cy={baseY}
+        r="2"
+        fill="var(--paper)"
+        stroke="var(--ink-soft)"
+        strokeWidth="1.2"
+      />
+      <circle cx={endX} cy={endY} r="2.2" fill={stroke} />
     </svg>
   );
 }

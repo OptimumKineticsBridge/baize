@@ -22,7 +22,18 @@ import type {
   StockPrediction,
 } from "./types";
 
+const THEME_KEY = "baize:theme:v1";
+
+function loadInitialTheme(): "paper" | "ink" {
+  try {
+    return localStorage.getItem(THEME_KEY) === "ink" ? "ink" : "paper";
+  } catch {
+    return "paper";
+  }
+}
+
 export function App() {
+  const [theme, setTheme] = useState<"paper" | "ink">(loadInitialTheme);
   const [indexData, setIndexData] = useState<ScreenIndex | null>(null);
   const [payload, setPayload] = useState<ScreenPayload | null>(null);
   const [selectedDate, setSelectedDate] = useState<string>("latest");
@@ -34,6 +45,19 @@ export function App() {
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [activeStock, setActiveStock] = useState<StockPrediction | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", theme === "paper" ? "#f3eee3" : "#11100e");
+    }
+  }, [theme]);
 
   const loadData = useCallback(async (targetDate: string) => {
     setLoading(true);
@@ -76,6 +100,12 @@ export function App() {
     return map;
   }, [payload]);
 
+  const rankBySymbol = useMemo(() => {
+    const map = new Map<string, number>();
+    (payload?.results ?? []).forEach((s, i) => map.set(s.symbol, i + 1));
+    return map;
+  }, [payload]);
+
   const filteredStocks = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
@@ -111,187 +141,209 @@ export function App() {
       : 50;
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-glyph" aria-hidden="true">
-            白泽
+    <div className="broadsheet">
+      <header className="masthead">
+        <div className="masthead-utility">
+          <span className="edition-line">
+            NIFTY 50 ·{" "}
+            {payload
+              ? formatShortDate(payload.last_market_date).toUpperCase()
+              : "EDITION"}
+            {payload ? ` · ${shortModelName(payload.model).toUpperCase()}` : ""}
           </span>
-          <div>
-            <h1 className="brand-name">baize</h1>
-            <p className="brand-sub">Nifty 50 · AI Forecast Screener</p>
+
+          <div className="utility-actions">
+            {indexData && indexData.history_dates.length > 0 && (
+              <select
+                className="inline-select"
+                aria-label="Select archive date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              >
+                <option value="latest">
+                  Latest ({formatShortDate(indexData.latest_market_date)})
+                </option>
+                {indexData.history_dates.map((d) => (
+                  <option key={d} value={d}>
+                    {formatShortDate(d)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={() => setTheme((t) => (t === "paper" ? "ink" : "paper"))}
+              title={theme === "paper" ? "Switch to Ink mode" : "Switch to Paper mode"}
+            >
+              {theme === "paper" ? "INK" : "PAPER"}
+            </button>
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={() => void loadData(selectedDate)}
+              disabled={loading}
+              aria-label="Refresh edition"
+              title="Refresh"
+            >
+              <span className={loading ? "spin" : ""}>↻</span>
+            </button>
           </div>
         </div>
 
-        <div className="topbar-controls">
-          {indexData && indexData.history_dates.length > 0 && (
-            <select
-              className="date-select"
-              aria-label="Select screening date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-            >
-              <option value="latest">
-                Latest ({formatShortDate(indexData.latest_market_date)})
-              </option>
-              {indexData.history_dates.map((d) => (
-                <option key={d} value={d}>
-                  {formatShortDate(d)}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            type="button"
-            className="refresh-btn"
-            onClick={() => void loadData(selectedDate)}
-            disabled={loading}
-            aria-label="Refresh screening data"
-            title="Refresh"
-          >
-            <span className={loading ? "spin" : ""}>↻</span>
-          </button>
+        <div className="masthead-title-row">
+          <div className="seal" aria-hidden="true">
+            <span>白</span>
+            <span>泽</span>
+          </div>
+          <div className="masthead-center">
+            <h1 className="wordmark">baize</h1>
+            <p className="tagline">
+              Five-day market almanac · <em>seeing beneath the noise</em>
+            </p>
+          </div>
+          <div className="masthead-spacer" aria-hidden="true">
+            <span className="vertical-note">山海经</span>
+          </div>
         </div>
       </header>
 
-      <main className="content">
+      <main className="main-flow">
         {error && !payload && (
-          <div className="state-card error">
-            <p>Could not load screening data.</p>
+          <div className="notice-box notice-error">
+            <p>Unable to retrieve the latest edition.</p>
             <small>{error}</small>
             <button
               type="button"
-              className="primary-btn"
+              className="ink-btn"
               onClick={() => void loadData(selectedDate)}
             >
-              Retry
+              Reload
             </button>
           </div>
         )}
 
         {loading && !payload && (
-          <div className="skeleton-list" aria-busy="true">
-            <div className="skeleton hero-skel" />
-            <div className="skeleton card-skel" />
-            <div className="skeleton card-skel" />
-            <div className="skeleton card-skel" />
+          <div className="loading-sheet" aria-busy="true">
+            <p>Typesetting latest edition…</p>
           </div>
         )}
 
         {payload && summary && (
           <>
             {error && (
-              <div className="inline-warn">
-                Showing cached snapshot ({error}).
+              <div className="notice-inline">
+                Showing cached copy ({error}).
               </div>
             )}
 
-            <section className="hero-card" aria-label="Market summary">
-              <div className="hero-top">
-                <div>
-                  <span className="hero-kicker">
-                    Market Close · {formatShortDate(payload.last_market_date)}
-                  </span>
-                  <div className="hero-stat-row">
-                    <span className="hero-avg">
-                      {formatPct(summary.avg_pred_return_pct)}
-                    </span>
-                    <span className="hero-avg-label">
-                      avg {payload.pred_len}-day forecast
-                    </span>
+            <section className="lead-section" aria-label="Market overview">
+              <div className="lead-grid">
+                <div className="lead-headline">
+                  <span className="kicker">Index Forecast Pulse</span>
+                  <div
+                    className={`lead-figure ${
+                      summary.avg_pred_return_pct >= 0 ? "text-bull" : "text-bear"
+                    }`}
+                  >
+                    {formatPct(summary.avg_pred_return_pct)}
                   </div>
+                  <p className="lead-caption">
+                    Mean {payload.pred_len}-day projected return across{" "}
+                    {summary.total_stocks} constituents.
+                  </p>
                 </div>
-                <span className="model-tag">{shortModelName(payload.model)}</span>
-              </div>
 
-              <div className="breadth-bar" aria-label="Bullish versus bearish count">
-                <div
-                  className="breadth-bull"
-                  style={{ width: `${bullRatio}%` }}
-                />
-              </div>
-              <div className="breadth-labels">
-                <span className="text-bull">
-                  ● {summary.bullish_count} Bullish
-                </span>
-                <span className="muted-text">{summary.total_stocks} Stocks</span>
-                <span className="text-bear">
-                  {summary.bearish_count} Bearish ●
-                </span>
-              </div>
-
-              <div className="movers-strip">
-                <div className="movers-group">
-                  <span className="movers-label">Top Gainers</span>
-                  <div className="chip-row">
+                <div className="lead-movers">
+                  <div className="mover-col">
+                    <span className="kicker">Strongest</span>
                     {summary.top_gainers.slice(0, 3).map((sym) => {
                       const s = stockBySymbol.get(sym);
                       return (
                         <button
                           key={sym}
                           type="button"
-                          className="mover-chip bull"
+                          className="mover-row"
                           onClick={() => s && setActiveStock(s)}
                         >
-                          {sym} {s ? formatPct(s.pred_return_pct) : ""}
+                          <span className="mover-sym">{sym}</span>
+                          <span className="mover-val text-bull">
+                            {s ? formatPct(s.pred_return_pct) : ""}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
-                <div className="movers-group">
-                  <span className="movers-label">Top Losers</span>
-                  <div className="chip-row">
+                  <div className="mover-col">
+                    <span className="kicker">Weakest</span>
                     {summary.top_losers.slice(0, 3).map((sym) => {
                       const s = stockBySymbol.get(sym);
                       return (
                         <button
                           key={sym}
                           type="button"
-                          className="mover-chip bear"
+                          className="mover-row"
                           onClick={() => s && setActiveStock(s)}
                         >
-                          {sym} {s ? formatPct(s.pred_return_pct) : ""}
+                          <span className="mover-sym">{sym}</span>
+                          <span className="mover-val text-bear">
+                            {s ? formatPct(s.pred_return_pct) : ""}
+                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
               </div>
+
+              <div className="breadth-block">
+                <div className="breadth-caption">
+                  <span className="text-bull">
+                    {summary.bullish_count} Advancing
+                  </span>
+                  <span className="breadth-mid">Market Breadth</span>
+                  <span className="text-bear">
+                    {summary.bearish_count} Declining
+                  </span>
+                </div>
+                <div className="breadth-track" aria-hidden="true">
+                  <div
+                    className="breadth-fill-bull"
+                    style={{ width: `${bullRatio}%` }}
+                  />
+                </div>
+              </div>
             </section>
 
-            <section className="controls-bar" aria-label="Filter and sort stocks">
-              <div className="search-wrap">
-                <span className="search-icon" aria-hidden="true">
-                  ⌕
-                </span>
+            <section className="toolbar" aria-label="Search and filter">
+              <div className="search-line">
+                <span className="search-label">INDEX</span>
                 <input
                   type="search"
-                  className="search-input"
-                  placeholder="Search symbol or company..."
+                  className="search-field"
+                  placeholder="Find symbol or company…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
                 {query && (
                   <button
                     type="button"
-                    className="clear-btn"
+                    className="clear-link"
                     onClick={() => setQuery("")}
-                    aria-label="Clear search"
                   >
-                    ✕
+                    Clear
                   </button>
                 )}
               </div>
 
-              <div className="filter-row">
-                <div className="pill-tabs" role="tablist" aria-label="Sentiment filter">
+              <div className="tab-strip">
+                <div className="tabs" role="tablist" aria-label="Outlook filter">
                   {(
                     [
-                      ["all", "All"],
-                      ["bullish", "Bullish"],
-                      ["bearish", "Bearish"],
-                      ["watchlist", `★ ${watchlist.length}`],
+                      ["all", `All (${summary.total_stocks})`],
+                      ["bullish", `Advancing (${summary.bullish_count})`],
+                      ["bearish", `Declining (${summary.bearish_count})`],
+                      ["watchlist", `Pinned (${watchlist.length})`],
                     ] as Array<[FilterMode, string]>
                   ).map(([mode, label]) => (
                     <button
@@ -299,7 +351,7 @@ export function App() {
                       type="button"
                       role="tab"
                       aria-selected={filter === mode}
-                      className={`tab-pill ${filter === mode ? "active" : ""}`}
+                      className={`tab-link ${filter === mode ? "active" : ""}`}
                       onClick={() => setFilter(mode)}
                     >
                       {label}
@@ -308,36 +360,44 @@ export function App() {
                 </div>
 
                 <select
-                  className="sort-select"
-                  aria-label="Sort stocks"
+                  className="inline-select sort-inline"
+                  aria-label="Sort ledger"
                   value={sortMode}
                   onChange={(e) => setSortMode(e.target.value as SortMode)}
                 >
-                  <option value="return_desc">Return ↓</option>
-                  <option value="return_asc">Return ↑</option>
-                  <option value="range_desc">Swing ↓</option>
-                  <option value="symbol_asc">A – Z</option>
+                  <option value="return_desc">Sort: Return ↓</option>
+                  <option value="return_asc">Sort: Return ↑</option>
+                  <option value="range_desc">Sort: Swing ↓</option>
+                  <option value="symbol_asc">Sort: A – Z</option>
                 </select>
               </div>
             </section>
 
             {filteredStocks.length === 0 ? (
-              <div className="state-card">
+              <div className="notice-box">
                 <p>
                   {filter === "watchlist" && watchlist.length === 0
-                    ? "Your watchlist is empty. Tap ☆ on any stock to pin it here."
-                    : "No stocks match your current filters."}
+                    ? "No pinned issues yet. Mark any row with ☆ to keep it at hand."
+                    : "No issues match the current filter."}
                 </p>
               </div>
             ) : (
-              <section className="stock-list" aria-label="Ranked stocks">
+              <section className="ledger" aria-label="Constituent forecast ledger">
+                <div className="ledger-head" aria-hidden="true">
+                  <span>#</span>
+                  <span>Issue</span>
+                  <span className="col-spark">Path</span>
+                  <span className="col-ret">5D Est.</span>
+                </div>
+
                 {filteredStocks.map((stock) => {
                   const isBull = stock.pred_return_pct >= 0;
                   const watched = watchSet.has(stock.symbol);
+                  const rank = rankBySymbol.get(stock.symbol) ?? 0;
                   return (
                     <article
                       key={stock.symbol}
-                      className="stock-card"
+                      className="ledger-row"
                       onClick={() => setActiveStock(stock)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -349,38 +409,44 @@ export function App() {
                       role="button"
                       aria-label={`${stock.symbol}: ${formatPct(stock.pred_return_pct)} predicted return`}
                     >
-                      <div className="card-left">
+                      <div className="row-rank">
+                        <span>{String(rank).padStart(2, "0")}</span>
                         <button
                           type="button"
-                          className={`star-btn ${watched ? "active" : ""}`}
+                          className={`pin-btn ${watched ? "active" : ""}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleWatch(stock.symbol);
                           }}
                           aria-label={
                             watched
-                              ? `Unstar ${stock.symbol}`
-                              : `Star ${stock.symbol}`
+                              ? `Unpin ${stock.symbol}`
+                              : `Pin ${stock.symbol}`
                           }
                         >
                           {watched ? "★" : "☆"}
                         </button>
-                        <div className="stock-id">
-                          <div className="stock-symbol">{stock.symbol}</div>
-                          <div className="stock-name">{stock.name}</div>
-                          <div className="stock-prices">
-                            {formatINR(stock.last_close)}{" "}
-                            <span className="arrow">→</span>{" "}
-                            <span className={isBull ? "text-bull" : "text-bear"}>
-                              {formatINR(stock.pred_end_close)}
-                            </span>
-                          </div>
+                      </div>
+
+                      <div className="row-issue">
+                        <div className="issue-top">
+                          <span className="issue-symbol">{stock.symbol}</span>
+                        </div>
+                        <div className="issue-name">{stock.name}</div>
+                        <div className="issue-price">
+                          {formatINR(stock.last_close)} →{" "}
+                          <span className={isBull ? "text-bull" : "text-bear"}>
+                            {formatINR(stock.pred_end_close)}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="card-right">
+                      <div className="row-spark">
                         <Sparkline stock={stock} />
-                        <span className={`pct-pill ${isBull ? "bull" : "bear"}`}>
+                      </div>
+
+                      <div className="row-ret">
+                        <span className={`ret-stamp ${isBull ? "bull" : "bear"}`}>
                           {formatPct(stock.pred_return_pct)}
                         </span>
                       </div>
@@ -390,14 +456,17 @@ export function App() {
               </section>
             )}
 
-            <footer className="footer">
-              <p className="disclaimer">
-                Research signals only — generated by an AI time-series model
-                (Kronos) and not financial advice.
+            <footer className="colophon">
+              <div className="colophon-seal" aria-hidden="true">
+                白泽
+              </div>
+              <p className="colophon-text">
+                Generated from time-series forecasts by <em>Kronos</em> for
+                independent research — not investment advice.
               </p>
-              <p className="meta-line">
-                Updated {formatUpdatedAt(payload.generated_at_utc)} IST
-                {payload.elapsed_seconds ? ` · ${payload.elapsed_seconds}s compute` : ""}
+              <p className="colophon-meta">
+                Printed {formatUpdatedAt(payload.generated_at_utc)} IST
+                {payload.elapsed_seconds ? ` · ${payload.elapsed_seconds}s` : ""}
                 {payload.devices?.length ? ` · ${payload.devices.length}× T4` : ""}
               </p>
             </footer>
@@ -407,6 +476,7 @@ export function App() {
 
       <StockSheet
         stock={activeStock}
+        rank={activeStock ? (rankBySymbol.get(activeStock.symbol) ?? null) : null}
         isWatched={activeStock ? watchSet.has(activeStock.symbol) : false}
         onToggleWatch={toggleWatch}
         onClose={() => setActiveStock(null)}

@@ -1,4 +1,4 @@
-const CACHE_NAME = "baize-shell-v1";
+const CACHE_NAME = "baize-shell-v2";
 const APP_SHELL = [
   "/baize/",
   "/baize/index.html",

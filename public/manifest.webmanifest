@@ -1,13 +1,13 @@
 {
   "name": "baize · 白泽",
   "short_name": "baize",
-  "description": "Daily Nifty 50 AI screening dashboard powered by Kronos forecasts.",
+  "description": "Daily Nifty 50 five-day forecast broadsheet powered by Kronos.",
   "start_url": "/baize/",
   "scope": "/baize/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b0f12",
-  "theme_color": "#0b0f12",
+  "background_color": "#f3eee3",
+  "theme_color": "#f3eee3",
   "icons": [
     {
       "src": "/baize/icon.svg",

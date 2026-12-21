@@ -5,6 +5,7 @@ import { ForecastChart } from "./ForecastChart";
 
 interface StockSheetProps {
   stock: StockPrediction | null;
+  rank: number | null;
   isWatched: boolean;
   onToggleWatch: (symbol: string) => void;
   onClose: () => void;
@@ -12,6 +13,7 @@ interface StockSheetProps {
 
 export function StockSheet({
   stock,
+  rank,
   isWatched,
   onToggleWatch,
   onClose,
@@ -45,77 +47,77 @@ export function StockSheet({
         aria-labelledby="sheet-title"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sheet-handle" aria-hidden="true" />
+        <div className="sheet-watermark" aria-hidden="true">
+          白泽
+        </div>
 
-        <div className="sheet-header">
-          <div>
-            <div className="sheet-symbol-row">
-              <h2 id="sheet-title">{stock.symbol}</h2>
-              <span className={`pct-pill ${isBull ? "bull" : "bear"}`}>
-                {formatPct(stock.pred_return_pct)}
-              </span>
-            </div>
-            <p className="sheet-company">{stock.name}</p>
-          </div>
+        <div className="sheet-topbar">
+          <span className="sheet-folio">
+            ISSUE NO. {rank ? String(rank).padStart(2, "0") : "—"} ·{" "}
+            {formatShortDate(stock.last_market_date).toUpperCase()}
+          </span>
           <div className="sheet-actions">
             <button
               type="button"
-              className={`icon-btn ${isWatched ? "active" : ""}`}
+              className={`sheet-action-btn ${isWatched ? "active" : ""}`}
               onClick={() => onToggleWatch(stock.symbol)}
-              aria-label={isWatched ? "Remove from watchlist" : "Add to watchlist"}
-              title={isWatched ? "Remove from watchlist" : "Add to watchlist"}
             >
-              {isWatched ? "★" : "☆"}
+              {isWatched ? "★ PINNED" : "☆ PIN"}
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="sheet-action-btn"
               onClick={onClose}
-              aria-label="Close"
+              aria-label="Close dossier"
             >
-              ✕
+              CLOSE ×
             </button>
+          </div>
+        </div>
+
+        <div className="sheet-header">
+          <div className="sheet-title-block">
+            <h2 id="sheet-title">{stock.symbol}</h2>
+            <p className="sheet-company">{stock.name}</p>
+          </div>
+          <div className={`sheet-return ${isBull ? "text-bull" : "text-bear"}`}>
+            {formatPct(stock.pred_return_pct)}
+            <span>5-day outlook</span>
           </div>
         </div>
 
         <div className="sheet-metrics">
-          <div className="metric-box">
+          <div className="sheet-metric">
             <span className="metric-label">Last Close</span>
             <strong className="metric-value">{formatINR(stock.last_close)}</strong>
-            <span className="metric-sub">{formatShortDate(stock.last_market_date)}</span>
           </div>
-          <div className="metric-box">
-            <span className="metric-label">Target ({stock.forecast.length}d)</span>
+          <div className="sheet-metric">
+            <span className="metric-label">Projected Close</span>
             <strong className={`metric-value ${isBull ? "text-bull" : "text-bear"}`}>
               {formatINR(stock.pred_end_close)}
             </strong>
-            <span className="metric-sub">
-              {isBull ? "+" : ""}
-              {formatINR(stock.pred_end_close - stock.last_close)}
-            </span>
           </div>
-          <div className="metric-box metric-box-wide">
-            <span className="metric-label">Projected Range</span>
+          <div className="sheet-metric">
+            <span className="metric-label">5-Day Spread</span>
             <strong className="metric-value">
               {formatINR(lowMin)} – {formatINR(highMax)}
             </strong>
-            <span className="metric-sub">Across forecast highs &amp; lows</span>
           </div>
         </div>
 
         {highVolatility && (
-          <div className="volatility-note">
-            High swing forecast ({formatPct(stock.pred_return_pct)}). Treat large
-            zero-shot moves with extra caution — sampling variance or recent
-            corporate actions may amplify predictions.
-          </div>
+          <p className="volatility-note">
+            <strong>Caution · High Swing:</strong> Zero-shot forecast projects a{" "}
+            {formatPct(stock.pred_return_pct)} move. Sampling variance or recent
+            splits/bonuses can exaggerate short-horizon paths.
+          </p>
         )}
 
-        <div className="chart-card">
-          <div className="chart-card-header">
-            <span>OHLC Forecast Trajectory</span>
+        <div className="chart-section">
+          <div className="chart-section-head">
+            <span>FIVE-DAY OHLC TRAJECTORY</span>
             <span className="chart-legend">
-              <i className="dot-bull" /> Up candle <i className="dot-bear" /> Down candle
+              <i className="leg-up" /> Rising <i className="leg-dn" /> Falling
             </span>
           </div>
           <ForecastChart stock={stock} />
@@ -130,6 +132,7 @@ export function StockSheet({
                 <th>High</th>
                 <th>Low</th>
                 <th>Close</th>
+                <th>Δ vs Last</th>
               </tr>
             </thead>
             <tbody>
@@ -140,13 +143,11 @@ export function StockSheet({
                   <tr key={day.date}>
                     <td>{formatShortDate(day.date)}</td>
                     <td>{day.open.toFixed(1)}</td>
-                    <td className="text-bull">{day.high.toFixed(1)}</td>
-                    <td className="text-bear">{day.low.toFixed(1)}</td>
-                    <td>
-                      <strong>{day.close.toFixed(1)}</strong>
-                      <small className={diffPct >= 0 ? "text-bull" : "text-bear"}>
-                        {formatPct(diffPct)}
-                      </small>
+                    <td>{day.high.toFixed(1)}</td>
+                    <td>{day.low.toFixed(1)}</td>
+                    <td className="col-strong">{day.close.toFixed(1)}</td>
+                    <td className={diffPct >= 0 ? "text-bull" : "text-bear"}>
+                      {formatPct(diffPct)}
                     </td>
                   </tr>
                 );
