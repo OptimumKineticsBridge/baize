@@ -238,7 +238,7 @@ export function V3StockPage({
         <section className="dossier-block nison-box">
           <div className="section-head-row">
             <span className="kicker">
-              Candlestick Readings · TA-Lib + Nison (1991)
+              Candlestick Readings · TA-Lib (61)
             </span>
             <button
               type="button"

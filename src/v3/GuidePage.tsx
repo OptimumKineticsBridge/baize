@@ -51,7 +51,7 @@ const GUIDE_ENTRIES: GuideEntry[] = [
     meaning:
       "Identical shape to a Hammer, but appearing after an uptrend. It warns that sellers were able to test much lower prices despite the late recovery.",
     confirmation:
-      "Nison stresses confirmation: wait for the next candle to open or close below the Hanging Man's real body.",
+      "Wait for the next candle to open or close below the Hanging Man's real body.",
     invalidation: "A strong white close above the Hanging Man's high negates it.",
   },
   {
@@ -248,14 +248,14 @@ export function GuidePage({ focusPatternId, onBack }: GuidePageProps) {
         <button type="button" className="dossier-back-btn" onClick={onBack}>
           ← Back
         </button>
-        <span className="sheet-folio">FIELD GUIDE · STEVE NISON (1991)</span>
+        <span className="sheet-folio">CANDLESTICK FIELD GUIDE · TA-LIB (61)</span>
       </div>
 
       <header className="guide-intro">
         <h2>Reading the Candles</h2>
         <p>
           A candlestick pattern is <strong>not a trade signal by itself</strong>.
-          In <em>Japanese Candlestick Charting Techniques</em>, a formation only
+          In classical Japanese candlestick analysis, a formation only
           earns weight when read alongside <strong>prior trend</strong>,{" "}
           <strong>volume</strong>, and the <strong>confirmation close</strong>{" "}
           that follows.

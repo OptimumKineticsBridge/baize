@@ -119,7 +119,7 @@ export function V3StockSheet({
         {patterns.length > 0 && (
           <div className="nison-box">
             <span className="kicker">
-              Candlestick Readings · TA-Lib + Nison (1991)
+              Candlestick Readings · TA-Lib (61)
             </span>
             {patterns.map((p) => (
               <div key={p.id} className={`nison-item bias-${p.bias}`}>

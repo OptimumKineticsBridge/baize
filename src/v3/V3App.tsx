@@ -359,7 +359,7 @@ export function V3App() {
       <header className="masthead">
         <div className="masthead-utility">
           <span className="edition-line">
-            V3 · NISON CANDLESTICK EDITION ·{" "}
+            V3 · CANDLESTICK EDITION ·{" "}
             {payload ? formatShortDate(payload.last_market_date).toUpperCase() : "—"}
           </span>
 
@@ -405,7 +405,7 @@ export function V3App() {
             </h1>
             <p className="tagline">
               Japanese candlesticks &amp; forecasts ·{" "}
-              <em>after Steve Nison (1991)</em>
+              <em>classical pattern analysis</em>
             </p>
           </div>
           <div className="masthead-spacer" aria-hidden="true">
@@ -714,8 +714,8 @@ export function V3App() {
                 白泽
               </div>
               <p className="colophon-text">
-                Classical candlestick readings adapted from Steve Nison (1991),{" "}
-                <em>Japanese Candlestick Charting Techniques</em>. Forecasts for
+                Classical Japanese candlestick readings combined with{" "}
+                <em>quantitative trend &amp; forecast models</em>. Forecasts for
                 research only — not investment advice.
               </p>
               <p className="colophon-meta">
