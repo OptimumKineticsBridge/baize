@@ -17,6 +17,9 @@ interface StockSheetProps {
   modelLabel: string;
   comparisonRows: ModelComparisonRow[];
   isWatched: boolean;
+  prevSymbol: string | null;
+  nextSymbol: string | null;
+  onNavigateSymbol: (symbol: string) => void;
   onToggleWatch: (symbol: string) => void;
   onSelectModel: (modelId: string) => void;
   onClose: () => void;
@@ -29,22 +32,28 @@ export function StockSheet({
   modelLabel,
   comparisonRows,
   isWatched,
+  prevSymbol,
+  nextSymbol,
+  onNavigateSymbol,
   onToggleWatch,
   onSelectModel,
   onClose,
 }: StockSheetProps) {
   useEffect(() => {
     if (!stock) return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [stock?.symbol]);
+
+  useEffect(() => {
+    if (!stock) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft" && prevSymbol) onNavigateSymbol(prevSymbol);
+      if (e.key === "ArrowRight" && nextSymbol) onNavigateSymbol(nextSymbol);
     };
     window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [stock, onClose]);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [stock, prevSymbol, nextSymbol, onNavigateSymbol, onClose]);
 
   if (!stock) return null;
 
@@ -54,61 +63,70 @@ export function StockSheet({
   const highVolatility = Math.abs(stock.pred_return_pct) >= 10;
 
   return (
-    <div className="sheet-backdrop" onClick={onClose} role="presentation">
-      <section
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="sheet-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sheet-watermark" aria-hidden="true">
+    <article className="dossier-page" aria-labelledby="sheet-title">
+      <div className="dossier-nav">
+        <button type="button" className="dossier-back-btn" onClick={onClose}>
+          ← Ledger
+        </button>
+
+        <div className="dossier-pager">
+          <button
+            type="button"
+            className="sheet-action-btn"
+            disabled={!prevSymbol}
+            onClick={() => prevSymbol && onNavigateSymbol(prevSymbol)}
+            title={prevSymbol ? `Previous: ${prevSymbol}` : "First constituent"}
+          >
+            ← Prev
+          </button>
+          <button
+            type="button"
+            className="sheet-action-btn"
+            disabled={!nextSymbol}
+            onClick={() => nextSymbol && onNavigateSymbol(nextSymbol)}
+            title={nextSymbol ? `Next: ${nextSymbol}` : "Last constituent"}
+          >
+            Next →
+          </button>
+        </div>
+      </div>
+
+      <div className="dossier-folio-row">
+        <span className="sheet-folio">
+          ISSUE NO. {rank ? String(rank).padStart(2, "0") : "—"} ·{" "}
+          {modelLabel.toUpperCase()} ·{" "}
+          {formatShortDate(stock.last_market_date).toUpperCase()}
+        </span>
+        <button
+          type="button"
+          className={`sheet-action-btn ${isWatched ? "active" : ""}`}
+          onClick={() => onToggleWatch(stock.symbol)}
+        >
+          {isWatched ? "★ PINNED" : "☆ PIN"}
+        </button>
+      </div>
+
+      <header className="dossier-header">
+        <div className="sheet-watermark dossier-watermark" aria-hidden="true">
           白泽
         </div>
-
-        <div className="sheet-topbar">
-          <span className="sheet-folio">
-            ISSUE NO. {rank ? String(rank).padStart(2, "0") : "—"} ·{" "}
-            {modelLabel.toUpperCase()} ·{" "}
-            {formatShortDate(stock.last_market_date).toUpperCase()}
+        <div className="sheet-title-block">
+          <h2 id="sheet-title">{stock.symbol}</h2>
+          <p className="sheet-company">{stock.name}</p>
+        </div>
+        <div className={`sheet-return ${isBull ? "text-bull" : "text-bear"}`}>
+          {formatPct(stock.pred_return_pct)}
+          <span>
+            {modelType === "quantile"
+              ? "median 5-day"
+              : modelType === "consensus"
+                ? "consensus 5-day"
+                : "5-day outlook"}
           </span>
-          <div className="sheet-actions">
-            <button
-              type="button"
-              className={`sheet-action-btn ${isWatched ? "active" : ""}`}
-              onClick={() => onToggleWatch(stock.symbol)}
-            >
-              {isWatched ? "★ PINNED" : "☆ PIN"}
-            </button>
-            <button
-              type="button"
-              className="sheet-action-btn"
-              onClick={onClose}
-              aria-label="Close dossier"
-            >
-              CLOSE ×
-            </button>
-          </div>
         </div>
+      </header>
 
-        <div className="sheet-header">
-          <div className="sheet-title-block">
-            <h2 id="sheet-title">{stock.symbol}</h2>
-            <p className="sheet-company">{stock.name}</p>
-          </div>
-          <div className={`sheet-return ${isBull ? "text-bull" : "text-bear"}`}>
-            {formatPct(stock.pred_return_pct)}
-            <span>
-              {modelType === "quantile"
-                ? "median 5-day"
-                : modelType === "consensus"
-                  ? "consensus 5-day"
-                  : "5-day outlook"}
-            </span>
-          </div>
-        </div>
-
-        <div className="sheet-metrics">
+      <div className="sheet-metrics dossier-metrics">
           <div className="sheet-metric">
             <span className="metric-label">Last Close</span>
             <strong className="metric-value">{formatINR(stock.last_close)}</strong>
@@ -251,7 +269,6 @@ export function StockSheet({
             </tbody>
           </table>
         </div>
-      </section>
-    </div>
+    </article>
   );
 }

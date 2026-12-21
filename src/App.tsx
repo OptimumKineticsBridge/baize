@@ -26,6 +26,11 @@ import type {
 
 const THEME_KEY = "baize:theme:v1";
 
+function readStockFromHash(): string | null {
+  const m = window.location.hash.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
+  return m ? decodeURIComponent(m[1]).toUpperCase() : null;
+}
+
 function loadInitialTheme(): "paper" | "ink" {
   try {
     return localStorage.getItem(THEME_KEY) === "ink" ? "ink" : "paper";
@@ -54,8 +59,41 @@ export function App() {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
-  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(() =>
+    readStockFromHash()
+  );
+  const savedScrollY = useRef<number>(0);
   const initRef = useRef(false);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const sym = readStockFromHash();
+      setActiveSymbol(sym);
+      if (!sym) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: savedScrollY.current, behavior: "auto" });
+        });
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const openStock = useCallback((symbol: string) => {
+    if (!readStockFromHash()) {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = `#/stock/${encodeURIComponent(symbol)}`;
+    setActiveSymbol(symbol);
+  }, []);
+
+  const closeStock = useCallback(() => {
+    if (window.location.hash && window.location.hash !== "#/") {
+      window.history.back();
+    } else {
+      setActiveSymbol(null);
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -276,6 +314,16 @@ export function App() {
   }, [payload, query, filter, sortMode, watchSet]);
 
   const summary = payload?.summary;
+  const activeFilteredIdx = activeStock
+    ? filteredStocks.findIndex((s) => s.symbol === activeStock.symbol)
+    : -1;
+  const prevSymbol =
+    activeFilteredIdx > 0 ? filteredStocks[activeFilteredIdx - 1].symbol : null;
+  const nextSymbol =
+    activeFilteredIdx >= 0 && activeFilteredIdx < filteredStocks.length - 1
+      ? filteredStocks[activeFilteredIdx + 1].symbol
+      : null;
+
   const bullRatio =
     summary && summary.total_stocks > 0
       ? (summary.bullish_count / summary.total_stocks) * 100
@@ -286,7 +334,7 @@ export function App() {
       <header className="masthead">
         <div className="masthead-utility">
           <span className="edition-line">
-            NIFTY 50 ·{" "}
+            {(payload?.universe ?? indexData?.universe ?? "nifty500").toUpperCase()} ·{" "}
             {payload
               ? formatShortDate(payload.last_market_date).toUpperCase()
               : "EDITION"}
@@ -396,7 +444,27 @@ export function App() {
           </div>
         )}
 
-        {payload && summary && (
+        {payload && summary && activeStock && (
+          <StockSheet
+            stock={activeStock}
+            rank={rankBySymbol.get(activeStock.symbol) ?? null}
+            modelType={activeModelType}
+            modelLabel={activeModelLabel}
+            comparisonRows={comparisonRows}
+            isWatched={watchSet.has(activeStock.symbol)}
+            prevSymbol={prevSymbol}
+            nextSymbol={nextSymbol}
+            onNavigateSymbol={(sym) => {
+              window.location.hash = `#/stock/${encodeURIComponent(sym)}`;
+              setActiveSymbol(sym);
+            }}
+            onToggleWatch={toggleWatch}
+            onSelectModel={(id) => setSelectedModelId(id)}
+            onClose={closeStock}
+          />
+        )}
+
+        {payload && summary && !activeStock && (
           <>
             {error && (
               <div className="notice-inline">
@@ -437,7 +505,7 @@ export function App() {
                           key={sym}
                           type="button"
                           className="mover-row"
-                          onClick={() => s && setActiveSymbol(sym)}
+                          onClick={() => s && openStock(sym)}
                         >
                           <span className="mover-sym">{sym}</span>
                           <span className="mover-val text-bull">
@@ -456,7 +524,7 @@ export function App() {
                           key={sym}
                           type="button"
                           className="mover-row"
-                          onClick={() => s && setActiveSymbol(sym)}
+                          onClick={() => s && openStock(sym)}
                         >
                           <span className="mover-sym">{sym}</span>
                           <span className="mover-val text-bear">
@@ -587,11 +655,11 @@ export function App() {
                     <article
                       key={stock.symbol}
                       className="ledger-row"
-                      onClick={() => setActiveSymbol(stock.symbol)}
+                      onClick={() => openStock(stock.symbol)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setActiveSymbol(stock.symbol);
+                          openStock(stock.symbol);
                         }
                       }}
                       tabIndex={0}
@@ -672,18 +740,6 @@ export function App() {
           </>
         )}
       </main>
-
-      <StockSheet
-        stock={activeStock}
-        rank={activeStock ? (rankBySymbol.get(activeStock.symbol) ?? null) : null}
-        modelType={activeModelType}
-        modelLabel={activeModelLabel}
-        comparisonRows={comparisonRows}
-        isWatched={activeStock ? watchSet.has(activeStock.symbol) : false}
-        onToggleWatch={toggleWatch}
-        onSelectModel={(id) => setSelectedModelId(id)}
-        onClose={() => setActiveSymbol(null)}
-      />
     </div>
   );
 }
