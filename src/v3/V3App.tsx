@@ -17,6 +17,7 @@ import {
   saveWatchlist,
   shortModelName,
 } from "../api";
+import { ConsentBanner } from "../components/ConsentBanner";
 import { FreshnessBanner } from "../components/FreshnessBanner";
 import { RegimePill } from "../components/RegimePill";
 import { ScorecardPage } from "../components/ScorecardPage";
@@ -843,6 +844,7 @@ export function V3App() {
           </>
         )}
       </main>
+      <ConsentBanner />
     </div>
   );
 }
