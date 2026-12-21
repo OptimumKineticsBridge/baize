@@ -167,6 +167,45 @@
   background: var(--paper-tint);
 }
 
+.nison-item.clickable {
+  cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.nison-item.clickable:hover {
+  background: var(--paper-bright);
+}
+
+.nison-item.selected {
+  background: var(--gold-wash);
+  outline: 1px solid var(--rule-strong);
+}
+
+.nison-item-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.nison-chart-pill {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 2px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-muted);
+}
+
+.nison-chart-pill.active {
+  color: var(--seal);
+  border-color: var(--seal);
+  font-weight: 700;
+}
+
 .nison-item.bias-bullish {
   border-left-color: var(--bull);
 }

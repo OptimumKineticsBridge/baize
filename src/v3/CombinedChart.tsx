@@ -93,7 +93,7 @@ export function CombinedChart({
       ].join(" ")
     : "";
 
-  // Pattern bracket computation (marks only top 1 active pattern for clarity)
+  // Pattern bracket computation (highlights selected pattern's constituent bars)
   const markCount =
     showMarkers && primaryPattern && actual.length > 0
       ? Math.min(primaryPattern.candles, actual.length)
@@ -108,10 +108,16 @@ export function CombinedChart({
         : "var(--gold)";
   const patSlice = markCount > 0 ? actual.slice(patStartIdx, patEndIdx + 1) : [];
   const patTopPrice = patSlice.length ? Math.max(...patSlice.map((c) => c.high)) : 0;
-  const bracketY = Math.max(padTop + 2, toY(patTopPrice) - 10);
-  const bracketLeft = markCount > 0 ? toX(patStartIdx) - bodyW * 0.45 : 0;
-  const bracketRight = markCount > 0 ? toX(patEndIdx) + bodyW * 0.45 : 0;
+  const bracketY = Math.max(padTop + 14, toY(patTopPrice) - 10);
+  const bracketLeft = markCount > 0 ? toX(patStartIdx) - bodyW * 0.6 : 0;
+  const bracketRight = markCount > 0 ? toX(patEndIdx) + bodyW * 0.6 : 0;
   const bracketMid = (bracketLeft + bracketRight) / 2;
+  const patSpanText =
+    patSlice.length > 1
+      ? `${patSlice.length}D · ${formatShortDate(patSlice[0].date)}–${formatShortDate(patSlice[patSlice.length - 1].date)}`
+      : patSlice.length === 1
+        ? `1D · ${formatShortDate(patSlice[0].date)}`
+        : "";
 
   return (
     <svg
@@ -205,9 +211,10 @@ export function CombinedChart({
         const top = Math.min(toY(c.open), toY(c.close));
         const bh = Math.max(Math.abs(toY(c.close) - toY(c.open)), 2);
         const inPattern = markCount > 0 && idx >= patStartIdx;
+        const dimOther = markCount > 0 && !inPattern ? 0.52 : 1;
 
         return (
-          <g key={c.date}>
+          <g key={c.date} opacity={dimOther}>
             {inPattern && (
               <rect
                 x={cx - colW * 0.46}
@@ -229,7 +236,7 @@ export function CombinedChart({
               x2={cx}
               y2={toY(c.low)}
               stroke={stroke}
-              strokeWidth="1.15"
+              strokeWidth={inPattern ? "1.6" : "1.15"}
             />
             <rect
               x={cx - bodyW / 2}
@@ -238,25 +245,35 @@ export function CombinedChart({
               height={bh}
               fill={isUp ? "var(--paper-bright)" : "var(--bear)"}
               stroke={stroke}
-              strokeWidth="1.25"
+              strokeWidth={inPattern ? "1.8" : "1.25"}
             />
           </g>
         );
       })}
 
-      {/* Annotated primary pattern bracket (only when Markers ON) */}
+      {/* Annotated pattern bracket (only when Markers ON) */}
       {markCount > 0 && primaryPattern && (
         <g aria-label={`Marked pattern: ${primaryPattern.name}`}>
           <path
             d={
               markCount === 1
-                ? `M${bracketMid},${bracketY - 2} L${bracketMid},${bracketY + 4}`
+                ? `M${bracketLeft},${bracketY + 4} L${bracketLeft},${bracketY} L${bracketRight},${bracketY} L${bracketRight},${bracketY + 4}`
                 : `M${bracketLeft},${bracketY + 5} L${bracketLeft},${bracketY} L${bracketRight},${bracketY} L${bracketRight},${bracketY + 5}`
             }
             fill="none"
             stroke={patColor}
-            strokeWidth="1.4"
+            strokeWidth="1.5"
           />
+          {markCount === 1 && (
+            <line
+              x1={bracketMid}
+              y1={bracketY - 2}
+              x2={bracketMid}
+              y2={bracketY + 3}
+              stroke={patColor}
+              strokeWidth="1.5"
+            />
+          )}
           <text
             x={Math.min(width - padRight - 4, bracketRight)}
             y={bracketY - 5}
@@ -264,7 +281,7 @@ export function CombinedChart({
             className="chart-pattern-label"
             fill={patColor}
           >
-            {primaryPattern.kanji} {primaryPattern.name}
+            {primaryPattern.kanji} {primaryPattern.name} ({patSpanText})
           </text>
         </g>
       )}

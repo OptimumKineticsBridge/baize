@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
 import { RiskSizingCard } from "../components/RiskSizingCard";
 import { SignalDecompositionCard } from "../components/SignalDecompositionCard";
@@ -62,9 +62,12 @@ export function V3StockPage({
   onBack,
 }: V3PageProps) {
   const [showMarkers, setShowMarkers] = useState<boolean>(loadMarkersPref);
+  const [selectedPatternId, setSelectedPatternId] = useState<string | null>(null);
+  const chartSectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
+    setSelectedPatternId(null);
   }, [stock.symbol]);
 
   useEffect(() => {
@@ -94,11 +97,33 @@ export function V3StockPage({
   const lowMin = Math.min(...stock.forecast.map((d) => d.low));
   const tech = candleInfo?.technicals;
   const patterns = candleInfo?.patterns ?? [];
-  const primaryPattern = patterns[0] ?? null;
+  const activePattern =
+    (selectedPatternId ? patterns.find((p) => p.id === selectedPatternId) : null) ??
+    patterns[0] ??
+    null;
   const confirmation =
-    primaryPattern && tech && candleInfo
-      ? evaluateConfirmation(primaryPattern, candleInfo.recent_candles, tech)
+    activePattern && tech && candleInfo
+      ? evaluateConfirmation(activePattern, candleInfo.recent_candles, tech)
       : null;
+
+  const focusPatternOnChart = (patternId: string) => {
+    setSelectedPatternId(patternId);
+    if (!showMarkers) {
+      setShowMarkers(true);
+      try {
+        localStorage.setItem(MARKERS_KEY, "1");
+      } catch {
+        // ignore
+      }
+    }
+    const el = chartSectionRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 0 || rect.top > window.innerHeight * 0.65) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  };
 
   return (
     <article className="dossier-page" aria-labelledby="dossier-title">
@@ -181,9 +206,12 @@ export function V3StockPage({
         </div>
       </section>
 
-      <section className="dossier-block chart-section">
+      <section ref={chartSectionRef} className="dossier-block chart-section">
         <div className="chart-section-head">
-          <span>CANDLES + VOLUME → {modelLabel.toUpperCase()}</span>
+          <span>
+            CANDLES + VOLUME → {modelLabel.toUpperCase()}
+            {showMarkers && activePattern ? ` · ${activePattern.name.toUpperCase()}` : ""}
+          </span>
           <button
             type="button"
             className={`marker-toggle ${showMarkers ? "on" : ""}`}
@@ -198,16 +226,16 @@ export function V3StockPage({
           actualCandles={candleInfo?.recent_candles ?? []}
           modelType={modelType}
           showMarkers={showMarkers}
-          primaryPattern={primaryPattern}
+          primaryPattern={activePattern}
         />
       </section>
 
-      {/* Confirmation Checklist for Primary Pattern */}
-      {primaryPattern && confirmation && (
+      {/* Confirmation Checklist for Selected / Primary Pattern */}
+      {activePattern && confirmation && (
         <section className="dossier-block confirm-card">
           <div className="confirm-head">
             <span className="kicker">
-              Confirmation Check · {primaryPattern.name}
+              Confirmation Check · {activePattern.name}
             </span>
             <span className={`conv-stamp conv-${confirmation.convictionLabel.toLowerCase()}`}>
               {confirmation.convictionLabel} CONVICTION
@@ -249,37 +277,62 @@ export function V3StockPage({
         <section className="dossier-block nison-box">
           <div className="section-head-row">
             <span className="kicker">
-              Candlestick Readings · TA-Lib (61)
+              Candlestick Readings · TA-Lib (61) · Tap a pattern to locate on chart
             </span>
             <button
               type="button"
               className="guide-inline-link"
-              onClick={() => onOpenGuide(primaryPattern?.id)}
+              onClick={() => onOpenGuide(activePattern?.id)}
             >
               Field Guide →
             </button>
           </div>
-          {patterns.map((p) => (
-            <div key={p.id} className={`nison-item bias-${p.bias}`}>
-              <div className="nison-item-head">
-                <span className="nison-kanji">{p.kanji}</span>
-                <strong>{p.name}</strong>
-                <em className="nison-jp">({p.japanese})</em>
-                <span className={`nison-bias ${p.bias}`}>
-                  {p.bias.toUpperCase()} · {"●".repeat(p.strength)}
-                  {"○".repeat(3 - p.strength)}
-                </span>
-              </div>
-              <p className="nison-note">{p.note}</p>
-              <button
-                type="button"
-                className="learn-link"
-                onClick={() => onOpenGuide(p.id)}
+          {patterns.map((p) => {
+            const isSelected = activePattern?.id === p.id && showMarkers;
+            return (
+              <div
+                key={p.id}
+                className={`nison-item clickable bias-${p.bias} ${isSelected ? "selected" : ""}`}
+                onClick={() => focusPatternOnChart(p.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    focusPatternOnChart(p.id);
+                  }
+                }}
               >
-                Learn how to confirm {p.name} →
-              </button>
-            </div>
-          ))}
+                <div className="nison-item-head">
+                  <span className="nison-kanji">{p.kanji}</span>
+                  <strong>{p.name}</strong>
+                  <em className="nison-jp">({p.japanese})</em>
+                  <span className={`nison-bias ${p.bias}`}>
+                    {p.bias.toUpperCase()} · {"●".repeat(p.strength)}
+                    {"○".repeat(3 - p.strength)}
+                  </span>
+                </div>
+                <p className="nison-note">{p.note}</p>
+                <div className="nison-item-actions">
+                  <span className={`nison-chart-pill ${isSelected ? "active" : ""}`}>
+                    {isSelected
+                      ? `ON CHART · ${p.candles}D`
+                      : `SHOW ON CHART · ${p.candles}D`}
+                  </span>
+                  <button
+                    type="button"
+                    className="learn-link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenGuide(p.id);
+                    }}
+                  >
+                    Learn how to confirm {p.name} →
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </section>
       )}
 
