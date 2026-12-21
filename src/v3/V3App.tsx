@@ -22,11 +22,26 @@ import type {
   StockPrediction,
 } from "../types";
 import type { CandlestickBundle, CandlestickEntry } from "./types";
-import { V3StockSheet } from "./V3StockSheet";
+import { GuidePage } from "./GuidePage";
+import { V3StockPage } from "./V3StockPage";
 
 const THEME_KEY = "baize:theme:v1";
 const CANDLESTICKS_URL =
   "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main/data/candlesticks.json";
+
+type RouteState =
+  | { view: "ledger" }
+  | { view: "stock"; symbol: string }
+  | { view: "guide"; patternId: string | null };
+
+function readRouteFromHash(): RouteState {
+  const h = window.location.hash;
+  const sm = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
+  if (sm) return { view: "stock", symbol: decodeURIComponent(sm[1]).toUpperCase() };
+  const gm = h.match(/^#\/guide(?:\/([a-z0-9_]+))?$/i);
+  if (gm) return { view: "guide", patternId: gm[1] ? gm[1].toLowerCase() : null };
+  return { view: "ledger" };
+}
 
 type V3Filter =
   | "all"
@@ -65,8 +80,49 @@ export function V3App() {
   const [patternFilter, setPatternFilter] = useState<string>("");
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
-  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+  const [route, setRoute] = useState<RouteState>(() => readRouteFromHash());
+  const activeSymbol = route.view === "stock" ? route.symbol : null;
+  const savedScrollY = useRef<number>(0);
   const initRef = useRef(false);
+
+  // Sync full-page Stock Dossier & Field Guide with URL hash (native Back button + shareable URLs)
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = readRouteFromHash();
+      setRoute(next);
+      if (next.view === "ledger") {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: savedScrollY.current, behavior: "auto" });
+        });
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const openStock = useCallback((symbol: string) => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = `#/stock/${encodeURIComponent(symbol)}`;
+    setRoute({ view: "stock", symbol });
+  }, []);
+
+  const openGuide = useCallback((patternId?: string) => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = patternId ? `#/guide/${patternId}` : "#/guide";
+    setRoute({ view: "guide", patternId: patternId ?? null });
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (window.location.hash && window.location.hash !== "#/") {
+      window.history.back();
+    } else {
+      setRoute({ view: "ledger" });
+    }
+  }, []);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -265,6 +321,15 @@ export function V3App() {
 
   const activeStock = activeSymbol ? stockBySymbol.get(activeSymbol) ?? null : null;
   const activeCandle = activeSymbol ? candlesData?.stocks[activeSymbol] ?? null : null;
+  const activeFilteredIdx = activeSymbol
+    ? filteredStocks.findIndex((s) => s.symbol === activeSymbol)
+    : -1;
+  const prevSymbol =
+    activeFilteredIdx > 0 ? filteredStocks[activeFilteredIdx - 1].symbol : null;
+  const nextSymbol =
+    activeFilteredIdx >= 0 && activeFilteredIdx < filteredStocks.length - 1
+      ? filteredStocks[activeFilteredIdx + 1].symbol
+      : null;
 
   const comparisonRows = useMemo<ModelComparisonRow[]>(() => {
     if (!activeSymbol || oracles.length <= 1) return [];
@@ -299,6 +364,14 @@ export function V3App() {
           </span>
 
           <div className="utility-actions">
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={() => openGuide()}
+              title="Learn Japanese candlestick patterns"
+            >
+              GUIDE
+            </button>
             <a className="utility-btn utility-link" href="/baize/">
               ← V2
             </a>
@@ -378,7 +451,33 @@ export function V3App() {
           </div>
         )}
 
-        {payload && summary && (
+        {route.view === "guide" && (
+          <GuidePage focusPatternId={route.patternId} onBack={goBack} />
+        )}
+
+        {route.view !== "guide" && payload && summary && activeStock && (
+          <V3StockPage
+            stock={activeStock}
+            candleInfo={activeCandle}
+            rank={rankBySymbol.get(activeStock.symbol) ?? null}
+            modelType={activeModelType}
+            modelLabel={activeModelLabel}
+            comparisonRows={comparisonRows}
+            isWatched={watchSet.has(activeStock.symbol)}
+            prevSymbol={prevSymbol}
+            nextSymbol={nextSymbol}
+            onNavigateSymbol={(sym) => {
+              window.location.hash = `#/stock/${encodeURIComponent(sym)}`;
+              setRoute({ view: "stock", symbol: sym });
+            }}
+            onOpenGuide={openGuide}
+            onToggleWatch={toggleWatch}
+            onSelectModel={(id) => setSelectedModelId(id)}
+            onBack={goBack}
+          />
+        )}
+
+        {route.view === "ledger" && payload && summary && (
           <>
             {/* Nison Signal Board */}
             {candlesData && (
@@ -541,11 +640,11 @@ export function V3App() {
                     <article
                       key={stock.symbol}
                       className="ledger-row"
-                      onClick={() => setActiveSymbol(stock.symbol)}
+                      onClick={() => openStock(stock.symbol)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setActiveSymbol(stock.symbol);
+                          openStock(stock.symbol);
                         }
                       }}
                       tabIndex={0}
@@ -626,19 +725,6 @@ export function V3App() {
           </>
         )}
       </main>
-
-      <V3StockSheet
-        stock={activeStock}
-        candleInfo={activeCandle}
-        rank={activeStock ? (rankBySymbol.get(activeStock.symbol) ?? null) : null}
-        modelType={activeModelType}
-        modelLabel={activeModelLabel}
-        comparisonRows={comparisonRows}
-        isWatched={activeStock ? watchSet.has(activeStock.symbol) : false}
-        onToggleWatch={toggleWatch}
-        onSelectModel={(id) => setSelectedModelId(id)}
-        onClose={() => setActiveSymbol(null)}
-      />
     </div>
   );
 }

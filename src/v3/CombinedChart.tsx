@@ -1,32 +1,40 @@
 import { formatShortDate } from "../api";
 import type { ModelType, StockPrediction } from "../types";
-import type { ActualCandle } from "./types";
+import type { ActualCandle, NisonPattern } from "./types";
 
 interface CombinedChartProps {
   stock: StockPrediction;
   actualCandles: ActualCandle[];
   modelType: ModelType;
+  showMarkers?: boolean;
+  primaryPattern?: NisonPattern | null;
 }
 
 /**
  * Continuous Japanese print chart:
- *   [Last 12 actual daily OHLC candles]  |  [5-day AI forecast (candles or p10-p90 fan)]
+ *   [Last 12 actual daily OHLC candles + volume bars + optional pattern bracket]
+ *     | TODAY |
+ *   [5-day AI forecast (OHLC candles or p10-p90 fan)]
  */
 export function CombinedChart({
   stock,
   actualCandles,
   modelType,
+  showMarkers = true,
+  primaryPattern = null,
 }: CombinedChartProps) {
   const actual = actualCandles.slice(-12);
   const forecast = stock.forecast;
   const totalCols = actual.length + forecast.length;
 
   const width = 420;
-  const height = 228;
+  const height = 262;
   const padLeft = 52;
   const padRight = 10;
-  const padTop = 22;
-  const padBottom = 32;
+  const padTop = 34;
+  const volHeight = 32;
+  const gapAboveVol = 8;
+  const padBottom = 26 + volHeight + gapAboveVol;
 
   const allValues = [
     stock.last_close,
@@ -35,7 +43,7 @@ export function CombinedChart({
   ];
   const rawMin = Math.min(...allValues);
   const rawMax = Math.max(...allValues);
-  const margin = (rawMax - rawMin || rawMax * 0.02 || 1) * 0.12;
+  const margin = (rawMax - rawMin || rawMax * 0.02 || 1) * 0.14;
   const minVal = rawMin - margin;
   const maxVal = rawMax + margin;
   const span = maxVal - minVal || 1;
@@ -51,6 +59,13 @@ export function CombinedChart({
   const yTicks = [0, 0.33, 0.67, 1].map((t) => maxVal - t * span);
   const dividerX = padLeft + colW * actual.length;
   const baseLineY = toY(stock.last_close);
+
+  // Volume bars along the bottom (actual zone only)
+  const volTop = padTop + plotH + gapAboveVol;
+  const volBottom = volTop + volHeight;
+  const vols = actual.map((c) => c.volume || 0);
+  const maxVol = Math.max(...vols, 1);
+  const avgVol = vols.length ? vols.reduce((a, b) => a + b, 0) / vols.length : 1;
 
   const isBandMode = modelType === "quantile" || modelType === "consensus";
   const accentColor = stock.pred_return_pct >= 0 ? "var(--bull)" : "var(--bear)";
@@ -78,12 +93,32 @@ export function CombinedChart({
       ].join(" ")
     : "";
 
+  // Pattern bracket computation (marks only top 1 active pattern for clarity)
+  const markCount =
+    showMarkers && primaryPattern && actual.length > 0
+      ? Math.min(primaryPattern.candles, actual.length)
+      : 0;
+  const patStartIdx = actual.length - markCount;
+  const patEndIdx = actual.length - 1;
+  const patColor =
+    primaryPattern?.bias === "bullish"
+      ? "var(--bull)"
+      : primaryPattern?.bias === "bearish"
+        ? "var(--bear)"
+        : "var(--gold)";
+  const patSlice = markCount > 0 ? actual.slice(patStartIdx, patEndIdx + 1) : [];
+  const patTopPrice = patSlice.length ? Math.max(...patSlice.map((c) => c.high)) : 0;
+  const bracketY = Math.max(padTop + 2, toY(patTopPrice) - 10);
+  const bracketLeft = markCount > 0 ? toX(patStartIdx) - bodyW * 0.45 : 0;
+  const bracketRight = markCount > 0 ? toX(patEndIdx) + bodyW * 0.45 : 0;
+  const bracketMid = (bracketLeft + bracketRight) / 2;
+
   return (
     <svg
       className="forecast-chart"
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label={`Actual and projected candlestick chart for ${stock.symbol}`}
+      aria-label={`Actual and projected candlestick chart with volume for ${stock.symbol}`}
     >
       {/* Forecast zone subtle tint */}
       {actual.length > 0 && (
@@ -136,13 +171,13 @@ export function CombinedChart({
 
       {/* Zone labels */}
       {actual.length > 0 && (
-        <text x={padLeft + 4} y={padTop - 7} className="chart-zone-label">
+        <text x={padLeft + 4} y={12} className="chart-zone-label">
           ACTUAL ({actual.length}D)
         </text>
       )}
       <text
         x={width - padRight - 2}
-        y={padTop - 7}
+        y={12}
         textAnchor="end"
         className="chart-zone-label chart-zone-forecast"
       >
@@ -155,31 +190,37 @@ export function CombinedChart({
           x1={dividerX}
           y1={padTop}
           x2={dividerX}
-          y2={height - padBottom}
+          y2={volBottom}
           stroke="var(--seal)"
           strokeWidth="1.2"
           strokeDasharray="3 3"
         />
       )}
 
-      {/* Actual Nison candlesticks (hollow ink/pine for rising, filled cinnabar for falling) */}
+      {/* Actual Nison candlesticks */}
       {actual.map((c, idx) => {
         const cx = toX(idx);
         const isUp = c.close >= c.open;
         const stroke = isUp ? "var(--bull)" : "var(--bear)";
         const top = Math.min(toY(c.open), toY(c.close));
         const bh = Math.max(Math.abs(toY(c.close) - toY(c.open)), 2);
-        const isLast = idx === actual.length - 1;
+        const inPattern = markCount > 0 && idx >= patStartIdx;
 
         return (
           <g key={c.date}>
-            {isLast && (
+            {inPattern && (
               <rect
-                x={cx - colW * 0.45}
+                x={cx - colW * 0.46}
                 y={padTop}
-                width={colW * 0.9}
+                width={colW * 0.92}
                 height={plotH}
-                fill="var(--gold-wash)"
+                fill={
+                  primaryPattern?.bias === "bullish"
+                    ? "var(--bull-wash)"
+                    : primaryPattern?.bias === "bearish"
+                      ? "var(--bear-wash)"
+                      : "var(--gold-wash)"
+                }
               />
             )}
             <line
@@ -199,19 +240,34 @@ export function CombinedChart({
               stroke={stroke}
               strokeWidth="1.25"
             />
-            {(idx === 0 || idx === actual.length - 1) && (
-              <text
-                x={cx}
-                y={height - 12}
-                textAnchor={idx === 0 ? "start" : "end"}
-                className={`chart-axis-text ${isLast ? "chart-anchor-label" : ""}`}
-              >
-                {formatShortDate(c.date).toUpperCase()}
-              </text>
-            )}
           </g>
         );
       })}
+
+      {/* Annotated primary pattern bracket (only when Markers ON) */}
+      {markCount > 0 && primaryPattern && (
+        <g aria-label={`Marked pattern: ${primaryPattern.name}`}>
+          <path
+            d={
+              markCount === 1
+                ? `M${bracketMid},${bracketY - 2} L${bracketMid},${bracketY + 4}`
+                : `M${bracketLeft},${bracketY + 5} L${bracketLeft},${bracketY} L${bracketRight},${bracketY} L${bracketRight},${bracketY + 5}`
+            }
+            fill="none"
+            stroke={patColor}
+            strokeWidth="1.4"
+          />
+          <text
+            x={Math.min(width - padRight - 4, bracketRight)}
+            y={bracketY - 5}
+            textAnchor="end"
+            className="chart-pattern-label"
+            fill={patColor}
+          >
+            {primaryPattern.kanji} {primaryPattern.name}
+          </text>
+        </g>
+      )}
 
       {/* Forecast projection */}
       {isBandMode ? (
@@ -284,10 +340,62 @@ export function CombinedChart({
         </>
       )}
 
+      {/* Volume Histogram (actual candles) */}
+      <line
+        x1={padLeft}
+        y1={volTop}
+        x2={width - padRight}
+        y2={volTop}
+        stroke="var(--rule)"
+        strokeWidth="0.8"
+      />
+      <text x={padLeft - 7} y={volTop + 12} textAnchor="end" className="chart-axis-text">
+        VOL
+      </text>
+      {actual.map((c, idx) => {
+        const cx = toX(idx);
+        const ratio = (c.volume || 0) / maxVol;
+        const h = Math.max(ratio * (volHeight - 2), 1.5);
+        const isHighVol = (c.volume || 0) >= 1.5 * avgVol;
+        const isUp = c.close >= c.open;
+        const fill = isHighVol
+          ? isUp
+            ? "var(--bull)"
+            : "var(--bear)"
+          : "var(--rule-strong)";
+        return (
+          <rect
+            key={`v-${c.date}`}
+            x={cx - bodyW / 2}
+            y={volBottom - h}
+            width={bodyW}
+            height={h}
+            fill={fill}
+            opacity={isHighVol ? 0.9 : 0.6}
+          />
+        );
+      })}
+
+      {/* Date ticks */}
+      {actual.length > 0 && (
+        <>
+          <text x={toX(0)} y={height - 8} textAnchor="start" className="chart-axis-text">
+            {formatShortDate(actual[0].date).toUpperCase()}
+          </text>
+          <text
+            x={toX(actual.length - 1)}
+            y={height - 8}
+            textAnchor="end"
+            className="chart-axis-text chart-anchor-label"
+          >
+            {formatShortDate(actual[actual.length - 1].date).toUpperCase()}
+          </text>
+        </>
+      )}
       {forecast.length > 0 && (
         <text
           x={toX(actual.length + forecast.length - 1)}
-          y={height - 12}
+          y={height - 8}
           textAnchor="end"
           className="chart-axis-text"
         >
