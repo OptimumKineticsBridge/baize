@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
 import type { ModelType, StockPrediction } from "../types";
+import type { CandlestickEntry } from "../v3/types";
 import { ForecastChart } from "./ForecastChart";
+import { RiskSizingCard } from "./RiskSizingCard";
 
 export interface ModelComparisonRow {
   id: string;
@@ -12,6 +14,7 @@ export interface ModelComparisonRow {
 
 interface StockSheetProps {
   stock: StockPrediction | null;
+  candleInfo?: CandlestickEntry | null;
   rank: number | null;
   modelType: ModelType;
   modelLabel: string;
@@ -27,6 +30,7 @@ interface StockSheetProps {
 
 export function StockSheet({
   stock,
+  candleInfo = null,
   rank,
   modelType,
   modelLabel,
@@ -206,6 +210,8 @@ export function StockSheet({
           </div>
           <ForecastChart stock={stock} modelType={modelType} />
         </div>
+
+        <RiskSizingCard stock={stock} candleInfo={candleInfo} />
 
         <div className="table-wrap">
           <table className="ohlc-table">

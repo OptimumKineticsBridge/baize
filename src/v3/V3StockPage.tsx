@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
+import { RiskSizingCard } from "../components/RiskSizingCard";
 import type { ModelComparisonRow } from "../components/StockSheet";
 import type { ModelType, StockPrediction } from "../types";
 import { CombinedChart } from "./CombinedChart";
@@ -359,6 +360,8 @@ export function V3StockPage({
           </div>
         </section>
       )}
+
+      <RiskSizingCard stock={stock} candleInfo={candleInfo} />
 
       {comparisonRows.length > 1 && (
         <section className="dossier-block compare-strip">

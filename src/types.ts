@@ -9,7 +9,7 @@ export interface ForecastDay {
   p90?: number;
 }
 
-export type ModelType = "ohlc" | "quantile" | "consensus";
+export type ModelType = "ohlc" | "quantile" | "consensus" | "tabular";
 
 export interface StockPrediction {
   symbol: string;
@@ -18,6 +18,7 @@ export interface StockPrediction {
   last_close: number;
   pred_end_close: number;
   pred_return_pct: number;
+  turnover_cr?: number;
   agreement_dir?: "bullish" | "bearish" | "split";
   agreement_count?: number;
   model_count?: number;
@@ -64,6 +65,34 @@ export interface ModelMeta {
   summary: ScreenSummary;
 }
 
+export interface MarketRegime {
+  label:
+    | "Strong Bullish"
+    | "Weak Bullish"
+    | "Sideways"
+    | "Weak Bearish"
+    | "Strong Bearish"
+    | string;
+  tone: "bullish" | "neutral" | "bearish";
+  score: number;
+  as_of?: string;
+  nifty50: {
+    close: number;
+    ema50: number;
+    ema200: number;
+    vs_ema50_pct: number;
+    vs_ema200_pct: number;
+  };
+  breadth: {
+    pct_advancing: number;
+    pct_above_ema50: number;
+  };
+  volatility: {
+    median_atr20_pct: number;
+    label: "Calm" | "Normal" | "High" | string;
+  };
+}
+
 export interface ScreenIndex {
   schema_version: number;
   latest_market_date: string;
@@ -82,7 +111,10 @@ export interface ScreenIndex {
   latest_path: string;
   history_count: number;
   history_dates: string[];
+  regime?: MarketRegime;
 }
+
+export type TurnoverFloor = 0 | 10 | 25;
 
 export type FilterMode = "all" | "bullish" | "bearish" | "agree" | "watchlist";
 export type SortMode = "return_desc" | "return_asc" | "symbol_asc" | "range_desc";

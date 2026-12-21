@@ -1,0 +1,178 @@
+import type {
+  ForecastDay,
+  MarketRegime,
+  ModelMeta,
+  ModelType,
+  ScorecardBundle,
+  ScreenIndex,
+  ScreenPayload,
+  ScreenSummary,
+  StockPrediction,
+} from "./types";
+import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === "object" && val !== null && !Array.isArray(val);
+}
+
+function isFiniteNum(val: unknown): val is number {
+  return typeof val === "number" && Number.isFinite(val);
+}
+
+function isNonEmptyStr(val: unknown): val is string {
+  return typeof val === "string" && val.trim().length > 0;
+}
+
+function isModelType(val: unknown): val is ModelType {
+  return (
+    val === "ohlc" ||
+    val === "quantile" ||
+    val === "tabular" ||
+    val === "consensus"
+  );
+}
+
+function isSummary(val: unknown): val is ScreenSummary {
+  if (!isRecord(val)) return false;
+  return (
+    isFiniteNum(val.total_stocks) &&
+    isFiniteNum(val.bullish_count) &&
+    isFiniteNum(val.bearish_count) &&
+    isFiniteNum(val.avg_pred_return_pct) &&
+    Array.isArray(val.top_gainers) &&
+    Array.isArray(val.top_losers)
+  );
+}
+
+function isForecastDay(val: unknown): val is ForecastDay {
+  if (!isRecord(val)) return false;
+  return (
+    isNonEmptyStr(val.date) &&
+    isFiniteNum(val.high) &&
+    isFiniteNum(val.low) &&
+    isFiniteNum(val.close)
+  );
+}
+
+function isStockPrediction(val: unknown): val is StockPrediction {
+  if (!isRecord(val)) return false;
+  return (
+    isNonEmptyStr(val.symbol) &&
+    typeof val.name === "string" &&
+    isNonEmptyStr(val.last_market_date) &&
+    isFiniteNum(val.last_close) &&
+    isFiniteNum(val.pred_end_close) &&
+    isFiniteNum(val.pred_return_pct) &&
+    Array.isArray(val.forecast) &&
+    val.forecast.every(isForecastDay)
+  );
+}
+
+function isRegime(val: unknown): val is MarketRegime {
+  if (!isRecord(val)) return false;
+  if (!isNonEmptyStr(val.label) || !isRecord(val.nifty50) || !isRecord(val.breadth) || !isRecord(val.volatility)) {
+    return false;
+  }
+  return (
+    isFiniteNum(val.nifty50.close) &&
+    isFiniteNum(val.nifty50.ema50) &&
+    isFiniteNum(val.nifty50.ema200) &&
+    isFiniteNum(val.breadth.pct_advancing) &&
+    isFiniteNum(val.breadth.pct_above_ema50) &&
+    isFiniteNum(val.volatility.median_atr20_pct)
+  );
+}
+
+function isModelMeta(val: unknown): val is ModelMeta {
+  if (!isRecord(val)) return false;
+  return (
+    isNonEmptyStr(val.id) &&
+    isNonEmptyStr(val.label) &&
+    isModelType(val.type) &&
+    isNonEmptyStr(val.path)
+  );
+}
+
+export class SchemaValidationError extends Error {
+  readonly target: string;
+
+  constructor(target: string, reason: string) {
+    super(`Invalid ${target} payload: ${reason}`);
+    this.name = "SchemaValidationError";
+    this.target = target;
+  }
+}
+
+export function parseScreenIndex(raw: unknown): ScreenIndex {
+  if (!isRecord(raw)) {
+    throw new SchemaValidationError("index.json", "root must be an object");
+  }
+  if (!isNonEmptyStr(raw.latest_market_date)) {
+    throw new SchemaValidationError("index.json", "missing latest_market_date");
+  }
+  if (!isNonEmptyStr(raw.model)) {
+    throw new SchemaValidationError("index.json", "missing model");
+  }
+  if (!isSummary(raw.summary)) {
+    throw new SchemaValidationError("index.json", "invalid summary object");
+  }
+  if (raw.models !== undefined) {
+    if (!Array.isArray(raw.models) || !raw.models.every(isModelMeta)) {
+      throw new SchemaValidationError("index.json", "invalid models manifest");
+    }
+  }
+  if (raw.regime !== undefined && !isRegime(raw.regime)) {
+    throw new SchemaValidationError("index.json", "malformed regime snapshot");
+  }
+  return raw as unknown as ScreenIndex;
+}
+
+export function parseScreenPayload(raw: unknown, label = "model bundle"): ScreenPayload {
+  if (!isRecord(raw)) {
+    throw new SchemaValidationError(label, "root must be an object");
+  }
+  if (!isNonEmptyStr(raw.last_market_date)) {
+    throw new SchemaValidationError(label, "missing last_market_date");
+  }
+  if (!isNonEmptyStr(raw.model)) {
+    throw new SchemaValidationError(label, "missing model identifier");
+  }
+  if (!isSummary(raw.summary)) {
+    throw new SchemaValidationError(label, "invalid summary block");
+  }
+  if (!Array.isArray(raw.results)) {
+    throw new SchemaValidationError(label, "results must be an array");
+  }
+  if (!raw.results.every(isStockPrediction)) {
+    throw new SchemaValidationError(label, "one or more stock rows failed validation");
+  }
+  return raw as unknown as ScreenPayload;
+}
+
+export function parseCandlestickBundle(raw: unknown): CandlestickBundle {
+  if (!isRecord(raw)) {
+    throw new SchemaValidationError("candlesticks.json", "root must be an object");
+  }
+  if (!isNonEmptyStr(raw.last_market_date)) {
+    throw new SchemaValidationError("candlesticks.json", "missing last_market_date");
+  }
+  if (!isRecord(raw.stocks)) {
+    throw new SchemaValidationError("candlesticks.json", "stocks must be a symbol map");
+  }
+  for (const [sym, entry] of Object.entries(raw.stocks)) {
+    if (!isRecord(entry) || !Array.isArray(entry.patterns) || !isRecord(entry.technicals)) {
+      throw new SchemaValidationError("candlesticks.json", `malformed entry for ${sym}`);
+    }
+    const typed = entry as unknown as CandlestickEntry;
+    if (!isFiniteNum(typed.last_close)) {
+      throw new SchemaValidationError("candlesticks.json", `missing last_close for ${sym}`);
+    }
+  }
+  return raw as unknown as CandlestickBundle;
+}
+
+export function parseScorecardBundle(raw: unknown): ScorecardBundle | null {
+  if (!isRecord(raw)) return null;
+  if (!isRecord(raw.models) || !Array.isArray(raw.pending_dates)) return null;
+  return raw as unknown as ScorecardBundle;
+}

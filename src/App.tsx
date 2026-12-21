@@ -3,6 +3,7 @@ import {
   computeProjectedRangePct,
   evaluateDataHealth,
   fetchByPath,
+  fetchCandlesticks,
   fetchIndex,
   fetchLatest,
   fetchModelHistory,
@@ -11,11 +12,13 @@ import {
   formatPct,
   formatShortDate,
   formatUpdatedAt,
+  getStockTurnoverCr,
   loadWatchlist,
   saveWatchlist,
   shortModelName,
 } from "./api";
 import { FreshnessBanner } from "./components/FreshnessBanner";
+import { RegimePill } from "./components/RegimePill";
 import { ScorecardPage } from "./components/ScorecardPage";
 import { Sparkline } from "./components/Sparkline";
 import { StockSheet, type ModelComparisonRow } from "./components/StockSheet";
@@ -27,9 +30,21 @@ import type {
   ScreenPayload,
   SortMode,
   StockPrediction,
+  TurnoverFloor,
 } from "./types";
+import type { CandlestickBundle } from "./v3/types";
 
 const THEME_KEY = "baize:theme:v1";
+const TURNOVER_KEY = "baize:turnover-floor:v1";
+
+function loadTurnoverFloor(): TurnoverFloor {
+  try {
+    const raw = Number(localStorage.getItem(TURNOVER_KEY));
+    return raw === 10 || raw === 25 ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
 
 type AppRoute =
   | { view: "ledger" }
@@ -65,12 +80,15 @@ export function App() {
   const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("latest");
   const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
+  const [candlesData, setCandlesData] = useState<CandlestickBundle | null>(null);
+  const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const [query, setQuery] = useState<string>("");
   const [filter, setFilter] = useState<FilterMode>("all");
+  const [turnoverFloor, setTurnoverFloor] = useState<TurnoverFloor>(loadTurnoverFloor);
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [route, setRoute] = useState<AppRoute>(() => readRouteFromHash());
@@ -169,11 +187,18 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const [idx, sc] = await Promise.all([
+      const nextLoadErrors: Record<string, string> = {};
+      const [idx, cData, sc] = await Promise.all([
         fetchIndex(),
+        fetchCandlesticks(forceRefresh).catch((err) => {
+          nextLoadErrors.candlesticks =
+            err instanceof Error ? err.message : "validation failed";
+          return null;
+        }),
         fetchScorecard(forceRefresh),
       ]);
       setIndexData(idx);
+      setCandlesData(cData);
       setScorecard(sc);
 
       const opts: OracleOption[] = [];
@@ -193,18 +218,15 @@ export function App() {
         });
       }
 
-      const defaultId = opts[0]?.id ?? "kronos-base";
-      setSelectedModelId((prev) =>
-        !forceRefresh && prev && opts.some((o) => o.id === prev) ? prev : prev || defaultId
-      );
-
       // Prefetch all models for instant tab switching & side-by-side comparison
       const fetchedEntries = await Promise.all(
         opts.map(async (opt) => {
           try {
             const p = await fetchByPath(opt.path);
-            return [cacheKey(opt.id, "latest"), p] as const;
-          } catch {
+            return { opt, payload: p };
+          } catch (err) {
+            nextLoadErrors[opt.id] =
+              err instanceof Error ? err.message : "failed to load";
             return null;
           }
         })
@@ -212,12 +234,18 @@ export function App() {
 
       const nextMap: Record<string, ScreenPayload> = {};
       for (const entry of fetchedEntries) {
-        if (entry) nextMap[entry[0]] = entry[1];
+        if (entry) nextMap[cacheKey(entry.opt.id, "latest")] = entry.payload;
       }
       if (Object.keys(nextMap).length === 0) {
         const fallback = await fetchLatest();
-        nextMap[cacheKey(defaultId, "latest")] = fallback;
+        nextMap[cacheKey(opts[0]?.id ?? "kronos-base", "latest")] = fallback;
       }
+      setModelLoadErrors(nextLoadErrors);
+      setSelectedModelId((prev) => {
+        if (!forceRefresh && prev && nextMap[cacheKey(prev, "latest")]) return prev;
+        const firstWorking = opts.find((o) => Boolean(nextMap[cacheKey(o.id, "latest")]));
+        return firstWorking?.id ?? opts[0]?.id ?? "kronos-base";
+      });
       setBundleCache((prev) => (forceRefresh ? nextMap : { ...prev, ...nextMap }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data.");
@@ -320,6 +348,10 @@ export function App() {
   const filteredStocks = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
+      if (turnoverFloor > 0) {
+        const tv = getStockTurnoverCr(s, candlesData?.stocks[s.symbol]);
+        if (tv === null || tv < turnoverFloor) return false;
+      }
       if (filter === "bullish" && s.pred_return_pct <= 0) return false;
       if (filter === "bearish" && s.pred_return_pct >= 0) return false;
       if (filter === "agree" && s.agreement_dir === "split") return false;
@@ -344,7 +376,7 @@ export function App() {
           return computeProjectedRangePct(b) - computeProjectedRangePct(a);
       }
     });
-  }, [payload, query, filter, sortMode, watchSet]);
+  }, [payload, candlesData, turnoverFloor, query, filter, sortMode, watchSet]);
 
   const summary = payload?.summary;
   const activeFilteredIdx = activeStock
@@ -484,7 +516,14 @@ export function App() {
       </header>
 
       <main className="main-flow">
-        <FreshnessBanner warnings={evaluateDataHealth(indexData, payload)} />
+        <FreshnessBanner
+          warnings={evaluateDataHealth(
+            indexData,
+            payload,
+            candlesData,
+            modelLoadErrors
+          )}
+        />
 
         {error && !payload && (
           <div className="notice-box notice-error">
@@ -513,6 +552,7 @@ export function App() {
         {route.view !== "scorecard" && payload && summary && activeStock && (
           <StockSheet
             stock={activeStock}
+            candleInfo={candlesData?.stocks[activeStock.symbol] ?? null}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
             modelType={activeModelType}
             modelLabel={activeModelLabel}
@@ -539,6 +579,7 @@ export function App() {
             )}
 
             <section className="lead-section" aria-label="Market overview">
+              <RegimePill regime={indexData?.regime} />
               <div className="lead-grid">
                 <div className="lead-headline">
                   <span className="kicker">
@@ -673,6 +714,27 @@ export function App() {
                     </button>
                   ))}
                 </div>
+
+                {candlesData && (
+                  <select
+                    className="inline-select turnover-inline"
+                    aria-label="Minimum 20-day turnover filter"
+                    value={turnoverFloor}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) as TurnoverFloor;
+                      setTurnoverFloor(v);
+                      try {
+                        localStorage.setItem(TURNOVER_KEY, String(v));
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                  >
+                    <option value={0}>Liquidity: All</option>
+                    <option value={10}>Turnover ≥ ₹10 Cr</option>
+                    <option value={25}>Turnover ≥ ₹25 Cr</option>
+                  </select>
+                )}
 
                 <select
                   className="inline-select sort-inline"

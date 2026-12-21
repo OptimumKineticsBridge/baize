@@ -3,6 +3,7 @@ import {
   computeProjectedRangePct,
   evaluateDataHealth,
   fetchByPath,
+  fetchCandlesticks,
   fetchIndex,
   fetchLatest,
   fetchScorecard,
@@ -10,11 +11,13 @@ import {
   formatPct,
   formatShortDate,
   formatUpdatedAt,
+  getStockTurnoverCr,
   loadWatchlist,
   saveWatchlist,
   shortModelName,
 } from "../api";
 import { FreshnessBanner } from "../components/FreshnessBanner";
+import { RegimePill } from "../components/RegimePill";
 import { ScorecardPage } from "../components/ScorecardPage";
 import { Sparkline } from "../components/Sparkline";
 import type { ModelComparisonRow } from "../components/StockSheet";
@@ -25,14 +28,23 @@ import type {
   ScreenPayload,
   SortMode,
   StockPrediction,
+  TurnoverFloor,
 } from "../types";
 import type { CandlestickBundle, CandlestickEntry } from "./types";
 import { GuidePage } from "./GuidePage";
 import { V3StockPage } from "./V3StockPage";
 
 const THEME_KEY = "baize:theme:v1";
-const CANDLESTICKS_URL =
-  "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main/data/candlesticks.json";
+const TURNOVER_KEY = "baize:turnover-floor:v1";
+
+function loadTurnoverFloor(): TurnoverFloor {
+  try {
+    const raw = Number(localStorage.getItem(TURNOVER_KEY));
+    return raw === 10 || raw === 25 ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
 
 type RouteState =
   | { view: "ledger" }
@@ -79,6 +91,7 @@ export function V3App() {
   const [candlesData, setCandlesData] = useState<CandlestickBundle | null>(null);
   const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
+  const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -86,6 +99,7 @@ export function V3App() {
   const [query, setQuery] = useState<string>("");
   const [filter, setFilter] = useState<V3Filter>("all");
   const [patternFilter, setPatternFilter] = useState<string>("");
+  const [turnoverFloor, setTurnoverFloor] = useState<TurnoverFloor>(loadTurnoverFloor);
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
   const [route, setRoute] = useState<RouteState>(() => readRouteFromHash());
@@ -166,11 +180,14 @@ export function V3App() {
     setError(null);
     const qs = bustCache ? `?t=${Date.now()}` : "";
     try {
+      const nextLoadErrors: Record<string, string> = {};
       const [idx, cResp, sc] = await Promise.all([
         fetchIndex(),
-        fetch(`${CANDLESTICKS_URL}${qs}`, { cache: "no-store" })
-          .then((r) => (r.ok ? (r.json() as Promise<CandlestickBundle>) : null))
-          .catch(() => null),
+        fetchCandlesticks(bustCache).catch((err) => {
+          nextLoadErrors.candlesticks =
+            err instanceof Error ? err.message : "validation failed";
+          return null;
+        }),
         fetchScorecard(bustCache),
       ]);
       setIndexData(idx);
@@ -194,16 +211,14 @@ export function V3App() {
         });
       }
 
-      setSelectedModelId((prev) =>
-        prev && opts.some((o) => o.id === prev) ? prev : opts[0].id
-      );
-
       const entries = await Promise.all(
         opts.map(async (opt) => {
           try {
             const p = await fetchByPath(`${opt.path}${qs}`);
             return [opt.id, p] as const;
-          } catch {
+          } catch (err) {
+            nextLoadErrors[opt.id] =
+              err instanceof Error ? err.message : "failed to load";
             return null;
           }
         })
@@ -216,6 +231,12 @@ export function V3App() {
       if (Object.keys(next).length === 0) {
         next[opts[0].id] = await fetchLatest();
       }
+      setModelLoadErrors(nextLoadErrors);
+      setSelectedModelId((prev) => {
+        if (prev && next[prev]) return prev;
+        const firstWorking = opts.find((o) => Boolean(next[o.id]));
+        return firstWorking?.id ?? opts[0].id;
+      });
       setBundleCache(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load edition.");
@@ -307,6 +328,10 @@ export function V3App() {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
       const info = candlesData?.stocks[s.symbol];
+      if (turnoverFloor > 0) {
+        const tv = getStockTurnoverCr(s, info);
+        if (tv === null || tv < turnoverFloor) return false;
+      }
       if (filter === "patterns" && !(info && info.patterns.length > 0)) return false;
       if (filter === "confluence" && !isConfluence(s, info)) return false;
       if (filter === "bullish" && s.pred_return_pct <= 0) return false;
@@ -343,7 +368,7 @@ export function V3App() {
           return computeProjectedRangePct(b) - computeProjectedRangePct(a);
       }
     });
-  }, [payload, candlesData, query, filter, patternFilter, sortMode, watchSet, isConfluence]);
+  }, [payload, candlesData, turnoverFloor, query, filter, patternFilter, sortMode, watchSet, isConfluence]);
 
   const activeStock = activeSymbol ? stockBySymbol.get(activeSymbol) ?? null : null;
   const activeCandle = activeSymbol ? candlesData?.stocks[activeSymbol] ?? null : null;
@@ -486,7 +511,14 @@ export function V3App() {
       </header>
 
       <main className="main-flow">
-        <FreshnessBanner warnings={evaluateDataHealth(indexData, payload, candlesData)} />
+        <FreshnessBanner
+          warnings={evaluateDataHealth(
+            indexData,
+            payload,
+            candlesData,
+            modelLoadErrors
+          )}
+        />
 
         {error && !payload && (
           <div className="notice-box notice-error">
@@ -536,6 +568,7 @@ export function V3App() {
 
         {route.view === "ledger" && payload && summary && (
           <>
+            <RegimePill regime={indexData?.regime} />
             {/* Nison Signal Board */}
             {candlesData && (
               <section className="nison-board" aria-label="Candlestick signal summary">
@@ -657,6 +690,27 @@ export function V3App() {
                     </button>
                   ))}
                 </div>
+
+                {candlesData && (
+                  <select
+                    className="inline-select turnover-inline"
+                    aria-label="Minimum 20-day turnover filter"
+                    value={turnoverFloor}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) as TurnoverFloor;
+                      setTurnoverFloor(v);
+                      try {
+                        localStorage.setItem(TURNOVER_KEY, String(v));
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                  >
+                    <option value={0}>Liquidity: All</option>
+                    <option value={10}>Turnover ≥ ₹10 Cr</option>
+                    <option value={25}>Turnover ≥ ₹25 Cr</option>
+                  </select>
+                )}
 
                 <select
                   className="inline-select sort-inline"

@@ -1,3 +1,9 @@
+import {
+  parseCandlestickBundle,
+  parseScorecardBundle,
+  parseScreenIndex,
+  parseScreenPayload,
+} from "./schema";
 import type {
   DataHealthWarning,
   ScorecardBundle,
@@ -5,21 +11,36 @@ import type {
   ScreenPayload,
   StockPrediction,
 } from "./types";
+import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
 
 const REPO_RAW_BASE =
   "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main";
 const WATCHLIST_KEY = "baize:watchlist:v1";
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson(url: string): Promise<unknown> {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} loading ${url}`);
   }
-  return (await res.json()) as T;
+  return res.json();
 }
 
-export function fetchIndex(): Promise<ScreenIndex> {
-  return fetchJson<ScreenIndex>(`${REPO_RAW_BASE}/data/index.json`);
+export async function fetchIndex(): Promise<ScreenIndex> {
+  return parseScreenIndex(await fetchJson(`${REPO_RAW_BASE}/data/index.json`));
+}
+
+export async function fetchCandlesticks(
+  bustCache = false
+): Promise<CandlestickBundle | null> {
+  const qs = bustCache ? `?t=${Date.now()}` : "";
+  const res = await fetch(`${REPO_RAW_BASE}/data/candlesticks.json${qs}`, {
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} loading candlesticks.json`);
+  }
+  return parseCandlestickBundle(await res.json());
 }
 
 export async function fetchScorecard(
@@ -31,19 +52,43 @@ export async function fetchScorecard(
       cache: "no-store",
     });
     if (!res.ok) return null;
-    return (await res.json()) as ScorecardBundle;
+    return parseScorecardBundle(await res.json());
   } catch {
     return null;
   }
 }
 
+export function getStockTurnoverCr(
+  stock: StockPrediction,
+  candleInfo?: CandlestickEntry | null
+): number | null {
+  if (typeof stock.turnover_cr === "number" && Number.isFinite(stock.turnover_cr)) {
+    return stock.turnover_cr;
+  }
+  const t = candleInfo?.technicals?.turnover_20d_cr;
+  return typeof t === "number" && Number.isFinite(t) ? t : null;
+}
+
 export function evaluateDataHealth(
   indexData: ScreenIndex | null,
   payload: ScreenPayload | null,
-  candlesInfo?: { last_market_date?: string } | null
+  candlesInfo?: { last_market_date?: string } | null,
+  modelLoadErrors?: Record<string, string>
 ): DataHealthWarning[] {
-  if (!indexData) return [];
   const warnings: DataHealthWarning[] = [];
+
+  if (modelLoadErrors && Object.keys(modelLoadErrors).length > 0) {
+    const detail = Object.entries(modelLoadErrors)
+      .map(([k, msg]) => `${k} (${msg})`)
+      .join("; ");
+    warnings.push({
+      id: "model-load-errors",
+      severity: "error",
+      message: `Isolated bundle error: ${detail}. Other verified models remain available.`,
+    });
+  }
+
+  if (!indexData) return warnings;
 
   const modelErrors = indexData.model_errors
     ? Object.entries(indexData.model_errors)
@@ -111,12 +156,12 @@ export function evaluateDataHealth(
   return warnings;
 }
 
-export function fetchByPath(repoRelativePath: string): Promise<ScreenPayload> {
+export async function fetchByPath(repoRelativePath: string): Promise<ScreenPayload> {
   const clean = repoRelativePath.replace(/^\/+/, "");
-  return fetchJson<ScreenPayload>(`${REPO_RAW_BASE}/${clean}`);
+  return parseScreenPayload(await fetchJson(`${REPO_RAW_BASE}/${clean}`), clean);
 }
 
-export function fetchLatest(): Promise<ScreenPayload> {
+export async function fetchLatest(): Promise<ScreenPayload> {
   return fetchByPath("data/latest.json");
 }
 

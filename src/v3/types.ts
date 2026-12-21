@@ -29,9 +29,12 @@ export interface StockTechnicals {
   ema50_gap_pct: number;
   ema20_above_50: boolean;
   atr14_pct: number | null;
+  atr20_pct?: number | null;
   vol_ratio20: number;
+  ret_1d_pct?: number;
   ret_5d_pct: number;
   ret_20d_pct: number;
+  turnover_20d_cr?: number | null;
 }
 
 export interface CandlestickEntry {
