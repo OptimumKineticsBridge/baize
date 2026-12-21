@@ -45,7 +45,7 @@ function readRouteFromHash(): RouteState {
   if (h === "#/scorecard") return { view: "scorecard" };
   const sm = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
   if (sm) return { view: "stock", symbol: decodeURIComponent(sm[1]).toUpperCase() };
-  const gm = h.match(/^#\/guide(?:\/([a-z0-9_]+))?$/i);
+  const gm = h.match(/^#\/guide(?:\/([a-z0-9_]*))?$/i);
   if (gm) return { view: "guide", patternId: gm[1] ? gm[1].toLowerCase() : null };
   return { view: "ledger" };
 }
