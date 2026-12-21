@@ -21,6 +21,10 @@ export interface ActualCandle {
 export interface StockTechnicals {
   trend_10d: "up" | "down" | "sideways";
   rsi14: number | null;
+  macd_hist?: number | null;
+  adx14?: number | null;
+  bb_pct?: number | null;
+  stoch_k?: number | null;
   ema20_gap_pct: number;
   ema50_gap_pct: number;
   ema20_above_50: boolean;

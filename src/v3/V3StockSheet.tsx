@@ -119,7 +119,7 @@ export function V3StockSheet({
         {patterns.length > 0 && (
           <div className="nison-box">
             <span className="kicker">
-              Candlestick Readings · Steve Nison (1991)
+              Candlestick Readings · TA-Lib + Nison (1991)
             </span>
             {patterns.map((p) => (
               <div key={p.id} className={`nison-item bias-${p.bias}`}>
@@ -172,6 +172,48 @@ export function V3StockSheet({
             <div>
               <span>ATR%</span>
               <strong>{tech.atr14_pct ?? "—"}%</strong>
+            </div>
+            <div>
+              <span>MACD Hist</span>
+              <strong
+                className={
+                  typeof tech.macd_hist === "number"
+                    ? tech.macd_hist >= 0
+                      ? "text-bull"
+                      : "text-bear"
+                    : ""
+                }
+              >
+                {typeof tech.macd_hist === "number"
+                  ? `${tech.macd_hist >= 0 ? "+" : ""}${tech.macd_hist.toFixed(2)}`
+                  : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>ADX (14)</span>
+              <strong>{tech.adx14 ?? "—"}</strong>
+            </div>
+            <div>
+              <span>BB %B</span>
+              <strong>
+                {typeof tech.bb_pct === "number"
+                  ? `${Math.round(tech.bb_pct * 100)}%`
+                  : "—"}
+              </strong>
+            </div>
+            <div>
+              <span>Stoch %K</span>
+              <strong
+                className={
+                  typeof tech.stoch_k === "number" && tech.stoch_k < 20
+                    ? "text-bull"
+                    : typeof tech.stoch_k === "number" && tech.stoch_k > 80
+                      ? "text-bear"
+                      : ""
+                }
+              >
+                {tech.stoch_k ?? "—"}
+              </strong>
             </div>
             <div>
               <span>5D Actual</span>
