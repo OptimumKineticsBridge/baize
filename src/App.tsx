@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   computeProjectedRangePct,
+  evaluateDataHealth,
   fetchByPath,
   fetchIndex,
   fetchLatest,
   fetchModelHistory,
+  fetchScorecard,
   formatINR,
   formatPct,
   formatShortDate,
@@ -13,11 +15,14 @@ import {
   saveWatchlist,
   shortModelName,
 } from "./api";
+import { FreshnessBanner } from "./components/FreshnessBanner";
+import { ScorecardPage } from "./components/ScorecardPage";
 import { Sparkline } from "./components/Sparkline";
 import { StockSheet, type ModelComparisonRow } from "./components/StockSheet";
 import type {
   FilterMode,
   ModelType,
+  ScorecardBundle,
   ScreenIndex,
   ScreenPayload,
   SortMode,
@@ -26,9 +31,17 @@ import type {
 
 const THEME_KEY = "baize:theme:v1";
 
-function readStockFromHash(): string | null {
-  const m = window.location.hash.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
-  return m ? decodeURIComponent(m[1]).toUpperCase() : null;
+type AppRoute =
+  | { view: "ledger" }
+  | { view: "scorecard" }
+  | { view: "stock"; symbol: string };
+
+function readRouteFromHash(): AppRoute {
+  const h = window.location.hash;
+  if (h === "#/scorecard") return { view: "scorecard" };
+  const m = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
+  if (m) return { view: "stock", symbol: decodeURIComponent(m[1]).toUpperCase() };
+  return { view: "ledger" };
 }
 
 function loadInitialTheme(): "paper" | "ink" {
@@ -52,6 +65,7 @@ export function App() {
   const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("latest");
   const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
+  const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -59,17 +73,16 @@ export function App() {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
-  const [activeSymbol, setActiveSymbol] = useState<string | null>(() =>
-    readStockFromHash()
-  );
+  const [route, setRoute] = useState<AppRoute>(() => readRouteFromHash());
+  const activeSymbol = route.view === "stock" ? route.symbol : null;
   const savedScrollY = useRef<number>(0);
   const initRef = useRef(false);
 
   useEffect(() => {
     const onHashChange = () => {
-      const sym = readStockFromHash();
-      setActiveSymbol(sym);
-      if (!sym) {
+      const next = readRouteFromHash();
+      setRoute(next);
+      if (next.view === "ledger") {
         requestAnimationFrame(() => {
           window.scrollTo({ top: savedScrollY.current, behavior: "auto" });
         });
@@ -80,18 +93,26 @@ export function App() {
   }, []);
 
   const openStock = useCallback((symbol: string) => {
-    if (!readStockFromHash()) {
+    if (readRouteFromHash().view === "ledger") {
       savedScrollY.current = window.scrollY;
     }
     window.location.hash = `#/stock/${encodeURIComponent(symbol)}`;
-    setActiveSymbol(symbol);
+    setRoute({ view: "stock", symbol });
+  }, []);
+
+  const openScorecard = useCallback(() => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = "#/scorecard";
+    setRoute({ view: "scorecard" });
   }, []);
 
   const closeStock = useCallback(() => {
     if (window.location.hash && window.location.hash !== "#/") {
       window.history.back();
     } else {
-      setActiveSymbol(null);
+      setRoute({ view: "ledger" });
     }
   }, []);
 
@@ -99,7 +120,7 @@ export function App() {
     if (window.location.hash && window.location.hash !== "#/") {
       window.location.hash = "#/";
     }
-    setActiveSymbol(null);
+    setRoute({ view: "ledger" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -148,8 +169,12 @@ export function App() {
     setLoading(true);
     setError(null);
     try {
-      const idx = await fetchIndex();
+      const [idx, sc] = await Promise.all([
+        fetchIndex(),
+        fetchScorecard(forceRefresh),
+      ]);
       setIndexData(idx);
+      setScorecard(sc);
 
       const opts: OracleOption[] = [];
       if (idx.consensus_path && idx.models && idx.models.length > 1) {
@@ -367,6 +392,14 @@ export function App() {
                 ))}
               </select>
             )}
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={openScorecard}
+              title="Live historical model accuracy"
+            >
+              SCORECARD
+            </button>
             <a className="utility-btn utility-link" href="/baize/v3/">
               V3 →
             </a>
@@ -451,6 +484,8 @@ export function App() {
       </header>
 
       <main className="main-flow">
+        <FreshnessBanner warnings={evaluateDataHealth(indexData, payload)} />
+
         {error && !payload && (
           <div className="notice-box notice-error">
             <p>Unable to retrieve the latest edition.</p>
@@ -471,7 +506,11 @@ export function App() {
           </div>
         )}
 
-        {payload && summary && activeStock && (
+        {route.view === "scorecard" && (
+          <ScorecardPage scorecard={scorecard} onBack={closeStock} />
+        )}
+
+        {route.view !== "scorecard" && payload && summary && activeStock && (
           <StockSheet
             stock={activeStock}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
@@ -483,7 +522,7 @@ export function App() {
             nextSymbol={nextSymbol}
             onNavigateSymbol={(sym) => {
               window.location.hash = `#/stock/${encodeURIComponent(sym)}`;
-              setActiveSymbol(sym);
+              setRoute({ view: "stock", symbol: sym });
             }}
             onToggleWatch={toggleWatch}
             onSelectModel={(id) => setSelectedModelId(id)}
@@ -491,7 +530,7 @@ export function App() {
           />
         )}
 
-        {payload && summary && !activeStock && (
+        {route.view === "ledger" && payload && summary && (
           <>
             {error && (
               <div className="notice-inline">

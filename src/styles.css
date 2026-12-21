@@ -1207,6 +1207,89 @@ body {
   margin-bottom: 20px;
 }
 
+/* Data freshness & degradation notices */
+.freshness-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.freshness-stack .notice-inline {
+  margin-bottom: 0;
+}
+
+.notice-inline.notice-degraded {
+  border-left-color: var(--bear);
+  background: var(--bear-wash);
+}
+
+/* Toggle pills shared by chart markers and scorecard windows */
+.marker-toggle {
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.marker-toggle.active {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Phase 1 Model Accountability Scorecard */
+.scorecard-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 2px solid var(--ink);
+}
+
+.scorecard-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 5vw, 34px);
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.scorecard-sub {
+  margin: 0;
+  max-width: 56ch;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.scorecard-win-tabs {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.scorecard-table td,
+.scorecard-table th {
+  white-space: nowrap;
+}
+
+.scorecard-footnote {
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
 @media (min-width: 680px) {
   .lead-grid {
     grid-template-columns: 1fr 1.15fr;

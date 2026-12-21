@@ -1,4 +1,10 @@
-import type { ScreenIndex, ScreenPayload, StockPrediction } from "./types";
+import type {
+  DataHealthWarning,
+  ScorecardBundle,
+  ScreenIndex,
+  ScreenPayload,
+  StockPrediction,
+} from "./types";
 
 const REPO_RAW_BASE =
   "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main";
@@ -14,6 +20,95 @@ async function fetchJson<T>(url: string): Promise<T> {
 
 export function fetchIndex(): Promise<ScreenIndex> {
   return fetchJson<ScreenIndex>(`${REPO_RAW_BASE}/data/index.json`);
+}
+
+export async function fetchScorecard(
+  bustCache = false
+): Promise<ScorecardBundle | null> {
+  const qs = bustCache ? `?t=${Date.now()}` : "";
+  try {
+    const res = await fetch(`${REPO_RAW_BASE}/data/scorecard.json${qs}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as ScorecardBundle;
+  } catch {
+    return null;
+  }
+}
+
+export function evaluateDataHealth(
+  indexData: ScreenIndex | null,
+  payload: ScreenPayload | null,
+  candlesInfo?: { last_market_date?: string } | null
+): DataHealthWarning[] {
+  if (!indexData) return [];
+  const warnings: DataHealthWarning[] = [];
+
+  const modelErrors = indexData.model_errors
+    ? Object.entries(indexData.model_errors)
+    : [];
+  if (modelErrors.length > 0) {
+    const names = modelErrors.map(([k]) => k).join(", ");
+    warnings.push({
+      id: "model-errors",
+      severity: "error",
+      message: `Partial run: ${names} failed during generation and was omitted.`,
+    });
+  }
+
+  if (
+    candlesInfo?.last_market_date &&
+    indexData.latest_market_date &&
+    candlesInfo.last_market_date !== indexData.latest_market_date
+  ) {
+    warnings.push({
+      id: "date-mismatch",
+      severity: "warn",
+      message: `Candlestick snapshot (${candlesInfo.last_market_date}) differs from forecast edition (${indexData.latest_market_date}).`,
+    });
+  }
+
+  if (
+    payload &&
+    indexData.latest_market_date &&
+    payload.last_market_date &&
+    payload.last_market_date !== indexData.latest_market_date
+  ) {
+    warnings.push({
+      id: "model-stale",
+      severity: "warn",
+      message: `${payload.model_label ?? payload.model} edition is from ${payload.last_market_date} (index is ${indexData.latest_market_date}).`,
+    });
+  }
+
+  if (
+    indexData.universe === "nifty500" &&
+    indexData.summary?.total_stocks > 0 &&
+    indexData.summary.total_stocks < 400
+  ) {
+    warnings.push({
+      id: "low-coverage",
+      severity: "warn",
+      message: `Reduced Nifty 500 coverage: ${indexData.summary.total_stocks} stocks met the history threshold.`,
+    });
+  }
+
+  if (indexData.latest_market_date) {
+    const latestMs = Date.parse(`${indexData.latest_market_date}T00:00:00Z`);
+    if (!Number.isNaN(latestMs)) {
+      const ageDays = Math.floor((Date.now() - latestMs) / 86_400_000);
+      if (ageDays >= 5) {
+        warnings.push({
+          id: "stale-edition",
+          severity: "warn",
+          message: `Market data is ${ageDays} days old (${indexData.latest_market_date}). Check workflow status if NSE sessions were open.`,
+        });
+      }
+    }
+  }
+
+  return warnings;
 }
 
 export function fetchByPath(repoRelativePath: string): Promise<ScreenPayload> {

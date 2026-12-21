@@ -86,3 +86,66 @@ export interface ScreenIndex {
 
 export type FilterMode = "all" | "bullish" | "bearish" | "agree" | "watchlist";
 export type SortMode = "return_desc" | "return_asc" | "symbol_asc" | "range_desc";
+
+export interface ScorecardWindow {
+  n_dates: number;
+  avg_stocks: number;
+  mean_rank_ic: number | null;
+  ic_t: number | null;
+  hit_rate_pct: number | null;
+  bull_hit_pct: number | null;
+  bear_hit_pct: number | null;
+  mae_pct: number | null;
+  rmse_pct: number | null;
+  top_k_ret_pct: number | null;
+  universe_ret_pct: number | null;
+  excess_top_k_pct: number | null;
+  spread_pct: number | null;
+}
+
+export interface ScorecardHistoryRow {
+  pred_date: string;
+  settle_date: string;
+  horizon: number;
+  n_stocks: number;
+  top_k: number;
+  rank_ic: number | null;
+  hit_rate_pct: number | null;
+  bull_hit_pct: number | null;
+  bear_hit_pct: number | null;
+  mae_pct: number;
+  rmse_pct: number;
+  top_k_ret_pct: number;
+  bot_k_ret_pct: number;
+  spread_pct: number;
+  universe_ret_pct: number;
+  excess_top_k_pct: number;
+}
+
+export interface ScorecardModel {
+  id: string;
+  label: string;
+  horizon: number;
+  windows: {
+    "30d": ScorecardWindow | null;
+    "90d": ScorecardWindow | null;
+    all: ScorecardWindow | null;
+  };
+  history: ScorecardHistoryRow[];
+}
+
+export interface ScorecardBundle {
+  schema_version: number;
+  generated_at_utc: string;
+  last_market_date: string | null;
+  universe: string;
+  settled_dates_count: number;
+  pending_dates: string[];
+  models: Record<string, ScorecardModel>;
+}
+
+export interface DataHealthWarning {
+  id: string;
+  severity: "warn" | "error";
+  message: string;
+}

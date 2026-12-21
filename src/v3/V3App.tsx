@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   computeProjectedRangePct,
+  evaluateDataHealth,
   fetchByPath,
   fetchIndex,
   fetchLatest,
+  fetchScorecard,
   formatINR,
   formatPct,
   formatShortDate,
@@ -12,10 +14,13 @@ import {
   saveWatchlist,
   shortModelName,
 } from "../api";
+import { FreshnessBanner } from "../components/FreshnessBanner";
+import { ScorecardPage } from "../components/ScorecardPage";
 import { Sparkline } from "../components/Sparkline";
 import type { ModelComparisonRow } from "../components/StockSheet";
 import type {
   ModelType,
+  ScorecardBundle,
   ScreenIndex,
   ScreenPayload,
   SortMode,
@@ -31,11 +36,13 @@ const CANDLESTICKS_URL =
 
 type RouteState =
   | { view: "ledger" }
+  | { view: "scorecard" }
   | { view: "stock"; symbol: string }
   | { view: "guide"; patternId: string | null };
 
 function readRouteFromHash(): RouteState {
   const h = window.location.hash;
+  if (h === "#/scorecard") return { view: "scorecard" };
   const sm = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
   if (sm) return { view: "stock", symbol: decodeURIComponent(sm[1]).toUpperCase() };
   const gm = h.match(/^#\/guide(?:\/([a-z0-9_]+))?$/i);
@@ -72,6 +79,7 @@ export function V3App() {
   const [candlesData, setCandlesData] = useState<CandlestickBundle | null>(null);
   const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
+  const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -116,6 +124,14 @@ export function V3App() {
     setRoute({ view: "guide", patternId: patternId ?? null });
   }, []);
 
+  const openScorecard = useCallback(() => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = "#/scorecard";
+    setRoute({ view: "scorecard" });
+  }, []);
+
   const goBack = useCallback(() => {
     if (window.location.hash && window.location.hash !== "#/") {
       window.history.back();
@@ -150,14 +166,16 @@ export function V3App() {
     setError(null);
     const qs = bustCache ? `?t=${Date.now()}` : "";
     try {
-      const [idx, cResp] = await Promise.all([
+      const [idx, cResp, sc] = await Promise.all([
         fetchIndex(),
         fetch(`${CANDLESTICKS_URL}${qs}`, { cache: "no-store" })
           .then((r) => (r.ok ? (r.json() as Promise<CandlestickBundle>) : null))
           .catch(() => null),
+        fetchScorecard(bustCache),
       ]);
       setIndexData(idx);
       setCandlesData(cResp);
+      setScorecard(sc);
 
       const opts: OracleOption[] = [];
       if (idx.consensus_path && idx.models && idx.models.length > 1) {
@@ -375,6 +393,14 @@ export function V3App() {
             <button
               type="button"
               className="utility-btn"
+              onClick={openScorecard}
+              title="Live historical model accuracy"
+            >
+              SCORECARD
+            </button>
+            <button
+              type="button"
+              className="utility-btn"
               onClick={() => openGuide()}
               title="Learn Japanese candlestick patterns"
             >
@@ -460,6 +486,8 @@ export function V3App() {
       </header>
 
       <main className="main-flow">
+        <FreshnessBanner warnings={evaluateDataHealth(indexData, payload, candlesData)} />
+
         {error && !payload && (
           <div className="notice-box notice-error">
             <p>Unable to load v3 edition.</p>
@@ -476,11 +504,15 @@ export function V3App() {
           </div>
         )}
 
+        {route.view === "scorecard" && (
+          <ScorecardPage scorecard={scorecard} onBack={goBack} />
+        )}
+
         {route.view === "guide" && (
           <GuidePage focusPatternId={route.patternId} onBack={goBack} />
         )}
 
-        {route.view !== "guide" && payload && summary && activeStock && (
+        {route.view === "stock" && payload && summary && activeStock && (
           <V3StockPage
             stock={activeStock}
             candleInfo={activeCandle}
