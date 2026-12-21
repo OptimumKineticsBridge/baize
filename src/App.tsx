@@ -311,6 +311,9 @@ export function App() {
                 ))}
               </select>
             )}
+            <a className="utility-btn utility-link" href="/baize/v3/">
+              V3 →
+            </a>
             <button
               type="button"
               className="utility-btn"

@@ -1,0 +1,644 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  computeProjectedRangePct,
+  fetchByPath,
+  fetchIndex,
+  fetchLatest,
+  formatINR,
+  formatPct,
+  formatShortDate,
+  formatUpdatedAt,
+  loadWatchlist,
+  saveWatchlist,
+  shortModelName,
+} from "../api";
+import { Sparkline } from "../components/Sparkline";
+import type { ModelComparisonRow } from "../components/StockSheet";
+import type {
+  ModelType,
+  ScreenIndex,
+  ScreenPayload,
+  SortMode,
+  StockPrediction,
+} from "../types";
+import type { CandlestickBundle, CandlestickEntry } from "./types";
+import { V3StockSheet } from "./V3StockSheet";
+
+const THEME_KEY = "baize:theme:v1";
+const CANDLESTICKS_URL =
+  "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main/data/candlesticks.json";
+
+type V3Filter =
+  | "all"
+  | "patterns"
+  | "confluence"
+  | "bullish"
+  | "bearish"
+  | "watchlist";
+
+interface OracleOption {
+  id: string;
+  label: string;
+  type: ModelType;
+  path: string;
+}
+
+function loadInitialTheme(): "paper" | "ink" {
+  try {
+    return localStorage.getItem(THEME_KEY) === "ink" ? "ink" : "paper";
+  } catch {
+    return "paper";
+  }
+}
+
+export function V3App() {
+  const [theme, setTheme] = useState<"paper" | "ink">(loadInitialTheme);
+  const [indexData, setIndexData] = useState<ScreenIndex | null>(null);
+  const [candlesData, setCandlesData] = useState<CandlestickBundle | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string>("");
+  const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [query, setQuery] = useState<string>("");
+  const [filter, setFilter] = useState<V3Filter>("all");
+  const [patternFilter, setPatternFilter] = useState<string>("");
+  const [sortMode, setSortMode] = useState<SortMode>("return_desc");
+  const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+  const initRef = useRef(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // ignore
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", theme === "paper" ? "#f3eee3" : "#11100e");
+    }
+  }, [theme]);
+
+  const loadAll = useCallback(async (bustCache = false) => {
+    setLoading(true);
+    setError(null);
+    const qs = bustCache ? `?t=${Date.now()}` : "";
+    try {
+      const [idx, cResp] = await Promise.all([
+        fetchIndex(),
+        fetch(`${CANDLESTICKS_URL}${qs}`, { cache: "no-store" })
+          .then((r) => (r.ok ? (r.json() as Promise<CandlestickBundle>) : null))
+          .catch(() => null),
+      ]);
+      setIndexData(idx);
+      setCandlesData(cResp);
+
+      const opts: OracleOption[] = [];
+      if (idx.consensus_path && idx.models && idx.models.length > 1) {
+        opts.push({ id: "consensus", label: "Consensus", type: "consensus", path: idx.consensus_path });
+      }
+      if (idx.models && idx.models.length > 0) {
+        for (const m of idx.models) {
+          opts.push({ id: m.id, label: m.label, type: m.type, path: m.path });
+        }
+      } else {
+        opts.push({
+          id: idx.primary_model_id ?? "kronos-base",
+          label: shortModelName(idx.model),
+          type: "ohlc",
+          path: idx.latest_path || "data/latest.json",
+        });
+      }
+
+      setSelectedModelId((prev) =>
+        prev && opts.some((o) => o.id === prev) ? prev : opts[0].id
+      );
+
+      const entries = await Promise.all(
+        opts.map(async (opt) => {
+          try {
+            const p = await fetchByPath(`${opt.path}${qs}`);
+            return [opt.id, p] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const next: Record<string, ScreenPayload> = {};
+      for (const e of entries) {
+        if (e) next[e[0]] = e[1];
+      }
+      if (Object.keys(next).length === 0) {
+        next[opts[0].id] = await fetchLatest();
+      }
+      setBundleCache(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load edition.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (initRef.current) return;
+    initRef.current = true;
+    void loadAll(false);
+  }, [loadAll]);
+
+  const oracles = useMemo<OracleOption[]>(() => {
+    if (!indexData) return [];
+    const list: OracleOption[] = [];
+    if (indexData.consensus_path && indexData.models && indexData.models.length > 1) {
+      list.push({ id: "consensus", label: "Consensus", type: "consensus", path: indexData.consensus_path });
+    }
+    if (indexData.models && indexData.models.length > 0) {
+      for (const m of indexData.models) {
+        list.push({ id: m.id, label: m.label, type: m.type, path: m.path });
+      }
+    } else {
+      list.push({
+        id: indexData.primary_model_id ?? "kronos-base",
+        label: shortModelName(indexData.model),
+        type: "ohlc",
+        path: indexData.latest_path || "data/latest.json",
+      });
+    }
+    return list;
+  }, [indexData]);
+
+  const activeOracle = oracles.find((o) => o.id === selectedModelId) ?? oracles[0];
+  const payload = activeOracle ? bundleCache[activeOracle.id] ?? null : null;
+  const activeModelType: ModelType = payload?.model_type ?? activeOracle?.type ?? "ohlc";
+  const activeModelLabel = activeOracle?.label ?? "Kronos Base";
+
+  const toggleWatch = useCallback((symbol: string) => {
+    setWatchlist((prev) => {
+      const next = prev.includes(symbol)
+        ? prev.filter((s) => s !== symbol)
+        : [...prev, symbol];
+      saveWatchlist(next);
+      return next;
+    });
+  }, []);
+
+  const watchSet = useMemo(() => new Set(watchlist), [watchlist]);
+
+  const isConfluence = useCallback(
+    (s: StockPrediction, info: CandlestickEntry | undefined) => {
+      if (!info || info.patterns.length === 0) return false;
+      return (
+        (info.dominant_bias === "bullish" && s.pred_return_pct > 0) ||
+        (info.dominant_bias === "bearish" && s.pred_return_pct < 0)
+      );
+    },
+    []
+  );
+
+  const counts = useMemo(() => {
+    const rows = payload?.results ?? [];
+    let withPat = 0;
+    let confluence = 0;
+    for (const s of rows) {
+      const info = candlesData?.stocks[s.symbol];
+      if (info && info.patterns.length > 0) withPat++;
+      if (isConfluence(s, info)) confluence++;
+    }
+    return { withPat, confluence };
+  }, [payload, candlesData, isConfluence]);
+
+  const rankBySymbol = useMemo(() => {
+    const map = new Map<string, number>();
+    (payload?.results ?? []).forEach((s, i) => map.set(s.symbol, i + 1));
+    return map;
+  }, [payload]);
+
+  const stockBySymbol = useMemo(() => {
+    const map = new Map<string, StockPrediction>();
+    for (const s of payload?.results ?? []) map.set(s.symbol, s);
+    return map;
+  }, [payload]);
+
+  const filteredStocks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = (payload?.results ?? []).filter((s) => {
+      const info = candlesData?.stocks[s.symbol];
+      if (filter === "patterns" && !(info && info.patterns.length > 0)) return false;
+      if (filter === "confluence" && !isConfluence(s, info)) return false;
+      if (filter === "bullish" && s.pred_return_pct <= 0) return false;
+      if (filter === "bearish" && s.pred_return_pct >= 0) return false;
+      if (filter === "watchlist" && !watchSet.has(s.symbol)) return false;
+      if (patternFilter && !info?.patterns.some((p) => p.name === patternFilter)) {
+        return false;
+      }
+      if (q) {
+        const patMatch = info?.patterns.some(
+          (p) =>
+            p.name.toLowerCase().includes(q) ||
+            p.japanese.toLowerCase().includes(q) ||
+            p.kanji.includes(q)
+        );
+        return (
+          s.symbol.toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q) ||
+          Boolean(patMatch)
+        );
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      switch (sortMode) {
+        case "return_desc":
+          return b.pred_return_pct - a.pred_return_pct;
+        case "return_asc":
+          return a.pred_return_pct - b.pred_return_pct;
+        case "symbol_asc":
+          return a.symbol.localeCompare(b.symbol);
+        case "range_desc":
+          return computeProjectedRangePct(b) - computeProjectedRangePct(a);
+      }
+    });
+  }, [payload, candlesData, query, filter, patternFilter, sortMode, watchSet, isConfluence]);
+
+  const activeStock = activeSymbol ? stockBySymbol.get(activeSymbol) ?? null : null;
+  const activeCandle = activeSymbol ? candlesData?.stocks[activeSymbol] ?? null : null;
+
+  const comparisonRows = useMemo<ModelComparisonRow[]>(() => {
+    if (!activeSymbol || oracles.length <= 1) return [];
+    const rows: ModelComparisonRow[] = [];
+    for (const opt of oracles) {
+      const match = bundleCache[opt.id]?.results.find((r) => r.symbol === activeSymbol);
+      if (match) {
+        rows.push({
+          id: opt.id,
+          label: opt.label,
+          predReturnPct: match.pred_return_pct,
+          isCurrent: opt.id === activeOracle?.id,
+        });
+      }
+    }
+    return rows;
+  }, [activeSymbol, oracles, bundleCache, activeOracle]);
+
+  const summary = payload?.summary;
+  const bullRatio =
+    summary && summary.total_stocks > 0
+      ? (summary.bullish_count / summary.total_stocks) * 100
+      : 50;
+
+  return (
+    <div className="broadsheet">
+      <header className="masthead">
+        <div className="masthead-utility">
+          <span className="edition-line">
+            V3 · NISON CANDLESTICK EDITION ·{" "}
+            {payload ? formatShortDate(payload.last_market_date).toUpperCase() : "—"}
+          </span>
+
+          <div className="utility-actions">
+            <a className="utility-btn utility-link" href="/baize/">
+              ← V2
+            </a>
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={() => setTheme((t) => (t === "paper" ? "ink" : "paper"))}
+            >
+              {theme === "paper" ? "INK" : "PAPER"}
+            </button>
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={() => void loadAll(true)}
+              disabled={loading}
+              aria-label="Refresh edition"
+            >
+              <span className={loading ? "spin" : ""}>↻</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="masthead-title-row">
+          <div className="seal" aria-hidden="true">
+            <span>白</span>
+            <span>泽</span>
+          </div>
+          <div className="masthead-center">
+            <h1 className="wordmark">
+              baize <sup className="edition-sup">III</sup>
+            </h1>
+            <p className="tagline">
+              Japanese candlesticks &amp; forecasts ·{" "}
+              <em>after Steve Nison (1991)</em>
+            </p>
+          </div>
+          <div className="masthead-spacer" aria-hidden="true">
+            <span className="vertical-note">蜡烛图</span>
+          </div>
+        </div>
+
+        {oracles.length > 1 && (
+          <nav className="oracle-nav" aria-label="Forecast model selector">
+            <span className="oracle-nav-label">ORACLE</span>
+            <div className="oracle-tabs" role="tablist">
+              {oracles.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeOracle?.id === opt.id}
+                  className={`oracle-tab ${activeOracle?.id === opt.id ? "active" : ""}`}
+                  onClick={() => setSelectedModelId(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
+      </header>
+
+      <main className="main-flow">
+        {error && !payload && (
+          <div className="notice-box notice-error">
+            <p>Unable to load v3 edition.</p>
+            <small>{error}</small>
+            <button type="button" className="ink-btn" onClick={() => void loadAll(true)}>
+              Reload
+            </button>
+          </div>
+        )}
+
+        {loading && !payload && (
+          <div className="loading-sheet" aria-busy="true">
+            <p>Reading the candles…</p>
+          </div>
+        )}
+
+        {payload && summary && (
+          <>
+            {/* Nison Signal Board */}
+            {candlesData && (
+              <section className="nison-board" aria-label="Candlestick signal summary">
+                <div className="nison-board-stats">
+                  <div>
+                    <span className="kicker">Patterns Fired</span>
+                    <strong className="board-num">
+                      {candlesData.summary.with_patterns}
+                      <small> / {candlesData.summary.total_stocks}</small>
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="kicker">Bullish Lines</span>
+                    <strong className="board-num text-bull">
+                      {candlesData.summary.bullish_patterns}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="kicker">Bearish Lines</span>
+                    <strong className="board-num text-bear">
+                      {candlesData.summary.bearish_patterns}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="kicker">AI + Candle Align</span>
+                    <strong className="board-num text-gold">
+                      {counts.confluence}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="pattern-index">
+                  <button
+                    type="button"
+                    className={`pat-chip ${patternFilter === "" ? "active" : ""}`}
+                    onClick={() => setPatternFilter("")}
+                  >
+                    All Patterns
+                  </button>
+                  {Object.entries(candlesData.summary.pattern_counts).map(
+                    ([name, count]) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className={`pat-chip ${patternFilter === name ? "active" : ""}`}
+                        onClick={() => {
+                          setPatternFilter((cur) => (cur === name ? "" : name));
+                          setFilter("all");
+                        }}
+                      >
+                        {name} <span>{count}</span>
+                      </button>
+                    )
+                  )}
+                </div>
+              </section>
+            )}
+
+            <section className="breadth-compact">
+              <div className="breadth-caption">
+                <span className="text-bull">
+                  {activeModelLabel}: {summary.bullish_count} Advancing
+                </span>
+                <span className="breadth-mid">
+                  AVG {formatPct(summary.avg_pred_return_pct)}
+                </span>
+                <span className="text-bear">{summary.bearish_count} Declining</span>
+              </div>
+              <div className="breadth-track" aria-hidden="true">
+                <div
+                  className="breadth-fill-bull"
+                  style={{ width: `${bullRatio}%` }}
+                />
+              </div>
+            </section>
+
+            <section className="toolbar" aria-label="Search and filter">
+              <div className="search-line">
+                <span className="search-label">INDEX</span>
+                <input
+                  type="search"
+                  className="search-field"
+                  placeholder="Symbol, company, or pattern (e.g. Hammer, Doji, 锤子线)…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    className="clear-link"
+                    onClick={() => setQuery("")}
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="tab-strip">
+                <div className="tabs" role="tablist">
+                  {(
+                    [
+                      ["all", `All (${summary.total_stocks})`],
+                      ["patterns", `Patterns (${counts.withPat})`],
+                      ["confluence", `Confluence (${counts.confluence})`],
+                      ["bullish", `Advancing`],
+                      ["bearish", `Declining`],
+                      ["watchlist", `Pinned (${watchlist.length})`],
+                    ] as Array<[V3Filter, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="tab"
+                      aria-selected={filter === mode}
+                      className={`tab-link ${filter === mode ? "active" : ""}`}
+                      onClick={() => setFilter(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <select
+                  className="inline-select sort-inline"
+                  aria-label="Sort ledger"
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                >
+                  <option value="return_desc">Sort: Return ↓</option>
+                  <option value="return_asc">Sort: Return ↑</option>
+                  <option value="range_desc">Sort: Swing ↓</option>
+                  <option value="symbol_asc">Sort: A – Z</option>
+                </select>
+              </div>
+            </section>
+
+            {filteredStocks.length === 0 ? (
+              <div className="notice-box">
+                <p>No issues match this filter combination.</p>
+              </div>
+            ) : (
+              <section className="ledger" aria-label="Constituent forecast ledger">
+                <div className="ledger-head" aria-hidden="true">
+                  <span>#</span>
+                  <span>Issue · Candle Reading</span>
+                  <span className="col-spark">Path</span>
+                  <span className="col-ret">5D Est.</span>
+                </div>
+
+                {filteredStocks.map((stock) => {
+                  const isBull = stock.pred_return_pct >= 0;
+                  const watched = watchSet.has(stock.symbol);
+                  const rank = rankBySymbol.get(stock.symbol) ?? 0;
+                  const info = candlesData?.stocks[stock.symbol];
+                  const topPat = info?.patterns[0];
+                  const aligned = isConfluence(stock, info);
+
+                  return (
+                    <article
+                      key={stock.symbol}
+                      className="ledger-row"
+                      onClick={() => setActiveSymbol(stock.symbol)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setActiveSymbol(stock.symbol);
+                        }
+                      }}
+                      tabIndex={0}
+                      role="button"
+                    >
+                      <div className="row-rank">
+                        <span>{String(rank).padStart(2, "0")}</span>
+                        <button
+                          type="button"
+                          className={`pin-btn ${watched ? "active" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleWatch(stock.symbol);
+                          }}
+                          aria-label={watched ? `Unpin ${stock.symbol}` : `Pin ${stock.symbol}`}
+                        >
+                          {watched ? "★" : "☆"}
+                        </button>
+                      </div>
+
+                      <div className="row-issue">
+                        <div className="issue-top">
+                          <span className="issue-symbol">{stock.symbol}</span>
+                          {topPat && (
+                            <span className={`pat-badge bias-${topPat.bias}`}>
+                              {topPat.kanji} {topPat.name}
+                            </span>
+                          )}
+                          {aligned && (
+                            <span className="confluence-mark" title="AI & Candlestick agree">
+                              ALIGN
+                            </span>
+                          )}
+                        </div>
+                        <div className="issue-meta-line">
+                          {formatINR(stock.last_close)} →{" "}
+                          <span className={isBull ? "text-bull" : "text-bear"}>
+                            {formatINR(stock.pred_end_close)}
+                          </span>
+                          {info?.technicals && (
+                            <span className="tech-inline">
+                              {" "}
+                              · RSI {info.technicals.rsi14 ?? "—"} ·{" "}
+                              {info.technicals.vol_ratio20}× VOL
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="row-spark">
+                        <Sparkline stock={stock} />
+                      </div>
+
+                      <div className="row-ret">
+                        <span className={`ret-stamp ${isBull ? "bull" : "bear"}`}>
+                          {formatPct(stock.pred_return_pct)}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+            )}
+
+            <footer className="colophon">
+              <div className="colophon-seal" aria-hidden="true">
+                白泽
+              </div>
+              <p className="colophon-text">
+                Classical candlestick readings adapted from Steve Nison (1991),{" "}
+                <em>Japanese Candlestick Charting Techniques</em>. Forecasts for
+                research only — not investment advice.
+              </p>
+              <p className="colophon-meta">
+                Updated {formatUpdatedAt(payload.generated_at_utc)} IST
+              </p>
+            </footer>
+          </>
+        )}
+      </main>
+
+      <V3StockSheet
+        stock={activeStock}
+        candleInfo={activeCandle}
+        rank={activeStock ? (rankBySymbol.get(activeStock.symbol) ?? null) : null}
+        modelType={activeModelType}
+        modelLabel={activeModelLabel}
+        comparisonRows={comparisonRows}
+        isWatched={activeStock ? watchSet.has(activeStock.symbol) : false}
+        onToggleWatch={toggleWatch}
+        onSelectModel={(id) => setSelectedModelId(id)}
+        onClose={() => setActiveSymbol(null)}
+      />
+    </div>
+  );
+}

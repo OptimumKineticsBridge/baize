@@ -142,6 +142,12 @@ body {
   cursor: pointer;
 }
 
+.utility-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
 .utility-btn:hover:not(:disabled) {
   border-color: var(--ink);
   color: var(--ink);

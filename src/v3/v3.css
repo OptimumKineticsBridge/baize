@@ -1,0 +1,256 @@
+/* baize v3 · Japanese Candlestick Edition additions */
+
+.edition-sup {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--seal);
+  margin-left: 4px;
+  vertical-align: super;
+}
+
+.utility-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Signal Board */
+.nison-board {
+  border-bottom: 1px solid var(--ink);
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+}
+
+.nison-board-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.nison-board-stats > div {
+  border-left: 1px solid var(--rule);
+  padding-left: 10px;
+}
+
+.nison-board-stats > div:first-child {
+  border-left: none;
+  padding-left: 0;
+}
+
+.board-num {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 6vw, 38px);
+  font-weight: 400;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-num small {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.text-gold {
+  color: var(--gold);
+}
+
+.pattern-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pat-chip {
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.pat-chip span {
+  opacity: 0.65;
+  margin-left: 3px;
+}
+
+.pat-chip.active {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.breadth-compact {
+  margin-bottom: 16px;
+}
+
+/* Ledger row pattern & technical tags */
+.pat-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-soft);
+}
+
+.pat-badge.bias-bullish {
+  color: var(--bull);
+  border-color: rgba(28, 107, 80, 0.4);
+  background: var(--bull-wash);
+}
+
+.pat-badge.bias-bearish {
+  color: var(--bear);
+  border-color: rgba(184, 59, 42, 0.4);
+  background: var(--bear-wash);
+}
+
+.confluence-mark {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 1px 5px;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  background: var(--gold-wash);
+}
+
+.issue-meta-line {
+  margin-top: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.tech-inline {
+  color: var(--ink-muted);
+  font-size: 10.5px;
+}
+
+/* Sheet upgrades */
+.sheet-wide {
+  max-width: 660px;
+}
+
+.chart-zone-label {
+  fill: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  letter-spacing: 0.1em;
+}
+
+.chart-zone-forecast {
+  fill: var(--seal);
+}
+
+.nison-box {
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.nison-item {
+  border-left: 3px solid var(--rule-strong);
+  padding: 7px 10px;
+  margin-top: 7px;
+  background: var(--paper-tint);
+}
+
+.nison-item.bias-bullish {
+  border-left-color: var(--bull);
+}
+
+.nison-item.bias-bearish {
+  border-left-color: var(--bear);
+}
+
+.nison-item-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.nison-kanji {
+  font-family: var(--font-cjk);
+  color: var(--seal);
+  font-weight: 700;
+}
+
+.nison-jp {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.nison-bias {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.nison-bias.bullish {
+  color: var(--bull);
+}
+
+.nison-bias.bearish {
+  color: var(--bear);
+}
+
+.nison-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.tech-strip {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  margin-bottom: 14px;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.tech-strip span {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.tech-strip strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .nison-board-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .tech-strip {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .nison-bias {
+    margin-left: 0;
+  }
+}
