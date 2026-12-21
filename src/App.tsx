@@ -562,6 +562,8 @@ export function App() {
             activeModelId={activeOracle?.id ?? "lgbm-5d"}
             stockHistoryRows={stockHistory?.stocks[activeStock.symbol]?.rows ?? []}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
+            totalStocks={payload.results.length}
+            calibration={payload.calibration ?? indexData?.consensus_calibration ?? null}
             modelType={activeModelType}
             modelLabel={activeModelLabel}
             comparisonRows={comparisonRows}

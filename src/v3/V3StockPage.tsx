@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
 import { RiskSizingCard } from "../components/RiskSizingCard";
+import { SignalDecompositionCard } from "../components/SignalDecompositionCard";
 import type { ModelComparisonRow } from "../components/StockSheet";
 import { StockTrackRecordCard } from "../components/StockTrackRecordCard";
-import type { ModelType, StockHistoryRow, StockPrediction } from "../types";
+import type { ConsensusCalibration, ModelType, StockHistoryRow, StockPrediction } from "../types";
 import { CombinedChart } from "./CombinedChart";
 import { evaluateConfirmation } from "./confirmation";
 import type { CandlestickEntry } from "./types";
@@ -25,6 +26,8 @@ interface V3PageProps {
   activeModelId?: string;
   stockHistoryRows?: StockHistoryRow[];
   rank: number | null;
+  totalStocks?: number | null;
+  calibration?: ConsensusCalibration | null;
   modelType: ModelType;
   modelLabel: string;
   comparisonRows: ModelComparisonRow[];
@@ -44,6 +47,8 @@ export function V3StockPage({
   activeModelId = "lgbm-5d",
   stockHistoryRows = [],
   rank,
+  totalStocks = null,
+  calibration = null,
   modelType,
   modelLabel,
   comparisonRows,
@@ -367,6 +372,14 @@ export function V3StockPage({
       )}
 
       <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+
+      <SignalDecompositionCard
+        stock={stock}
+        rank={rank}
+        totalStocks={totalStocks}
+        candleInfo={candleInfo}
+        calibration={calibration}
+      />
 
       <StockTrackRecordCard
         symbol={stock.symbol}

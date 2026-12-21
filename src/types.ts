@@ -36,6 +36,21 @@ export interface ScreenSummary {
   top_losers: string[];
 }
 
+export interface PrunedModelInfo {
+  id: string;
+  reason: string;
+  n_dates?: number;
+  mean_rank_ic?: number | null;
+  ic_t?: number | null;
+}
+
+export interface ConsensusCalibration {
+  method: string;
+  included_models: string[];
+  weights: Record<string, number>;
+  pruned_models: PrunedModelInfo[];
+}
+
 export interface ScreenPayload {
   schema_version: number;
   generated_at_utc: string;
@@ -46,6 +61,8 @@ export interface ScreenPayload {
   model_label?: string;
   model_type?: ModelType;
   model_ids?: string[];
+  all_model_ids?: string[];
+  calibration?: ConsensusCalibration;
   pred_len: number;
   elapsed_seconds?: number;
   devices?: string[];
@@ -105,6 +122,7 @@ export interface ScreenIndex {
   devices?: string[];
   summary: ScreenSummary;
   consensus_summary?: ScreenSummary;
+  consensus_calibration?: ConsensusCalibration;
   consensus_path?: string;
   models?: ModelMeta[];
   model_errors?: Record<string, string>;

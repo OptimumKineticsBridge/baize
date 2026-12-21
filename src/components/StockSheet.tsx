@@ -1,9 +1,10 @@
 import { useEffect } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
-import type { ModelType, StockHistoryRow, StockPrediction } from "../types";
+import type { ConsensusCalibration, ModelType, StockHistoryRow, StockPrediction } from "../types";
 import type { CandlestickEntry } from "../v3/types";
 import { ForecastChart } from "./ForecastChart";
 import { RiskSizingCard } from "./RiskSizingCard";
+import { SignalDecompositionCard } from "./SignalDecompositionCard";
 import { StockTrackRecordCard } from "./StockTrackRecordCard";
 
 export interface ModelComparisonRow {
@@ -19,6 +20,8 @@ interface StockSheetProps {
   activeModelId?: string;
   stockHistoryRows?: StockHistoryRow[];
   rank: number | null;
+  totalStocks?: number | null;
+  calibration?: ConsensusCalibration | null;
   modelType: ModelType;
   modelLabel: string;
   comparisonRows: ModelComparisonRow[];
@@ -37,6 +40,8 @@ export function StockSheet({
   activeModelId = "lgbm-5d",
   stockHistoryRows = [],
   rank,
+  totalStocks = null,
+  calibration = null,
   modelType,
   modelLabel,
   comparisonRows,
@@ -217,6 +222,14 @@ export function StockSheet({
         </div>
 
         <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+
+        <SignalDecompositionCard
+          stock={stock}
+          rank={rank}
+          totalStocks={totalStocks}
+          candleInfo={candleInfo}
+          calibration={calibration}
+        />
 
         <StockTrackRecordCard
           symbol={stock.symbol}
