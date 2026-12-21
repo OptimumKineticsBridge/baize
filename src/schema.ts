@@ -7,6 +7,7 @@ import type {
   ScreenIndex,
   ScreenPayload,
   ScreenSummary,
+  StockHistoryBundle,
   StockPrediction,
 } from "./types";
 import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
@@ -175,4 +176,10 @@ export function parseScorecardBundle(raw: unknown): ScorecardBundle | null {
   if (!isRecord(raw)) return null;
   if (!isRecord(raw.models) || !Array.isArray(raw.pending_dates)) return null;
   return raw as unknown as ScorecardBundle;
+}
+
+export function parseStockHistoryBundle(raw: unknown): StockHistoryBundle | null {
+  if (!isRecord(raw)) return null;
+  if (!isRecord(raw.stocks) || !Array.isArray(raw.dates)) return null;
+  return raw as unknown as StockHistoryBundle;
 }

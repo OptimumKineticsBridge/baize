@@ -181,3 +181,24 @@ export interface DataHealthWarning {
   severity: "warn" | "error";
   message: string;
 }
+
+export interface StockHistoryRow {
+  d: string;
+  e: number;
+  s3?: string;
+  c3?: number;
+  a3?: number;
+  s5?: string;
+  c5?: number;
+  a5?: number;
+  p: Record<string, number>;
+}
+
+export interface StockHistoryBundle {
+  schema_version: number;
+  generated_at_utc: string;
+  last_market_date: string | null;
+  models: string[];
+  dates: string[];
+  stocks: Record<string, { rows: StockHistoryRow[] }>;
+}

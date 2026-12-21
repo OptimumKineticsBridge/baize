@@ -3,12 +3,14 @@ import {
   parseScorecardBundle,
   parseScreenIndex,
   parseScreenPayload,
+  parseStockHistoryBundle,
 } from "./schema";
 import type {
   DataHealthWarning,
   ScorecardBundle,
   ScreenIndex,
   ScreenPayload,
+  StockHistoryBundle,
   StockPrediction,
 } from "./types";
 import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
@@ -53,6 +55,21 @@ export async function fetchScorecard(
     });
     if (!res.ok) return null;
     return parseScorecardBundle(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchStockHistory(
+  bustCache = false
+): Promise<StockHistoryBundle | null> {
+  const qs = bustCache ? `?t=${Date.now()}` : "";
+  try {
+    const res = await fetch(`${REPO_RAW_BASE}/data/stock_history.json${qs}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return parseStockHistoryBundle(await res.json());
   } catch {
     return null;
   }

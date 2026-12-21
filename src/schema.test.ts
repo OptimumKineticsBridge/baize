@@ -5,6 +5,7 @@ import {
   parseScorecardBundle,
   parseScreenIndex,
   parseScreenPayload,
+  parseStockHistoryBundle,
   SchemaValidationError,
 } from "./schema.ts";
 
@@ -162,4 +163,15 @@ test("parseCandlestickBundle validates structure and rejects bad entries", () =>
 test("parseScorecardBundle returns null when malformed", () => {
   assert.equal(parseScorecardBundle({ foo: "bar" }), null);
   assert.ok(parseScorecardBundle({ models: {}, pending_dates: [], settled_dates_count: 0 }));
+});
+
+test("parseStockHistoryBundle validates per-stock history map", () => {
+  assert.equal(parseStockHistoryBundle({ dates: [] }), null);
+  assert.ok(
+    parseStockHistoryBundle({
+      schema_version: 1,
+      dates: ["2026-12-11"],
+      stocks: { RELIANCE: { rows: [] } },
+    })
+  );
 });

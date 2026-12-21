@@ -8,6 +8,7 @@ import {
   fetchLatest,
   fetchModelHistory,
   fetchScorecard,
+  fetchStockHistory,
   formatINR,
   formatPct,
   formatShortDate,
@@ -29,6 +30,7 @@ import type {
   ScreenIndex,
   ScreenPayload,
   SortMode,
+  StockHistoryBundle,
   StockPrediction,
   TurnoverFloor,
 } from "./types";
@@ -83,6 +85,7 @@ export function App() {
   const [candlesData, setCandlesData] = useState<CandlestickBundle | null>(null);
   const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
+  const [stockHistory, setStockHistory] = useState<StockHistoryBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -188,7 +191,7 @@ export function App() {
     setError(null);
     try {
       const nextLoadErrors: Record<string, string> = {};
-      const [idx, cData, sc] = await Promise.all([
+      const [idx, cData, sc, sh] = await Promise.all([
         fetchIndex(),
         fetchCandlesticks(forceRefresh).catch((err) => {
           nextLoadErrors.candlesticks =
@@ -196,10 +199,12 @@ export function App() {
           return null;
         }),
         fetchScorecard(forceRefresh),
+        fetchStockHistory(forceRefresh),
       ]);
       setIndexData(idx);
       setCandlesData(cData);
       setScorecard(sc);
+      setStockHistory(sh);
 
       const opts: OracleOption[] = [];
       if (idx.consensus_path && idx.models && idx.models.length > 1) {
@@ -553,6 +558,8 @@ export function App() {
           <StockSheet
             stock={activeStock}
             candleInfo={candlesData?.stocks[activeStock.symbol] ?? null}
+            activeModelId={activeOracle?.id ?? "lgbm-5d"}
+            stockHistoryRows={stockHistory?.stocks[activeStock.symbol]?.rows ?? []}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
             modelType={activeModelType}
             modelLabel={activeModelLabel}

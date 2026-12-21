@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { formatINR, formatPct, formatShortDate } from "../api";
 import { RiskSizingCard } from "../components/RiskSizingCard";
 import type { ModelComparisonRow } from "../components/StockSheet";
-import type { ModelType, StockPrediction } from "../types";
+import { StockTrackRecordCard } from "../components/StockTrackRecordCard";
+import type { ModelType, StockHistoryRow, StockPrediction } from "../types";
 import { CombinedChart } from "./CombinedChart";
 import { evaluateConfirmation } from "./confirmation";
 import type { CandlestickEntry } from "./types";
@@ -21,6 +22,8 @@ function loadMarkersPref(): boolean {
 interface V3PageProps {
   stock: StockPrediction;
   candleInfo: CandlestickEntry | null;
+  activeModelId?: string;
+  stockHistoryRows?: StockHistoryRow[];
   rank: number | null;
   modelType: ModelType;
   modelLabel: string;
@@ -38,6 +41,8 @@ interface V3PageProps {
 export function V3StockPage({
   stock,
   candleInfo,
+  activeModelId = "lgbm-5d",
+  stockHistoryRows = [],
   rank,
   modelType,
   modelLabel,
@@ -362,6 +367,13 @@ export function V3StockPage({
       )}
 
       <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+
+      <StockTrackRecordCard
+        symbol={stock.symbol}
+        activeModelId={activeModelId}
+        activeModelLabel={modelLabel}
+        rows={stockHistoryRows}
+      />
 
       {comparisonRows.length > 1 && (
         <section className="dossier-block compare-strip">

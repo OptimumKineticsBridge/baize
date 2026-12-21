@@ -7,6 +7,7 @@ import {
   fetchIndex,
   fetchLatest,
   fetchScorecard,
+  fetchStockHistory,
   formatINR,
   formatPct,
   formatShortDate,
@@ -27,6 +28,7 @@ import type {
   ScreenIndex,
   ScreenPayload,
   SortMode,
+  StockHistoryBundle,
   StockPrediction,
   TurnoverFloor,
 } from "../types";
@@ -93,6 +95,7 @@ export function V3App() {
   const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
   const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
+  const [stockHistory, setStockHistory] = useState<StockHistoryBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -181,7 +184,7 @@ export function V3App() {
     const qs = bustCache ? `?t=${Date.now()}` : "";
     try {
       const nextLoadErrors: Record<string, string> = {};
-      const [idx, cResp, sc] = await Promise.all([
+      const [idx, cResp, sc, sh] = await Promise.all([
         fetchIndex(),
         fetchCandlesticks(bustCache).catch((err) => {
           nextLoadErrors.candlesticks =
@@ -189,10 +192,12 @@ export function V3App() {
           return null;
         }),
         fetchScorecard(bustCache),
+        fetchStockHistory(bustCache),
       ]);
       setIndexData(idx);
       setCandlesData(cResp);
       setScorecard(sc);
+      setStockHistory(sh);
 
       const opts: OracleOption[] = [];
       if (idx.consensus_path && idx.models && idx.models.length > 1) {
@@ -548,6 +553,8 @@ export function V3App() {
           <V3StockPage
             stock={activeStock}
             candleInfo={activeCandle}
+            activeModelId={activeOracle?.id ?? "lgbm-5d"}
+            stockHistoryRows={stockHistory?.stocks[activeStock.symbol]?.rows ?? []}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
             modelType={activeModelType}
             modelLabel={activeModelLabel}
