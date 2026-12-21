@@ -95,6 +95,14 @@ export function App() {
     }
   }, []);
 
+  const goHome = useCallback(() => {
+    if (window.location.hash && window.location.hash !== "#/") {
+      window.location.hash = "#/";
+    }
+    setActiveSymbol(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -387,12 +395,31 @@ export function App() {
         </div>
 
         <div className="masthead-title-row">
-          <div className="seal" aria-hidden="true">
+          <a
+            className="seal brand-home-link"
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              goHome();
+            }}
+            aria-label="baize home"
+          >
             <span>白</span>
             <span>泽</span>
-          </div>
+          </a>
           <div className="masthead-center">
-            <h1 className="wordmark">baize</h1>
+            <h1 className="wordmark">
+              <a
+                className="wordmark-link"
+                href="#/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  goHome();
+                }}
+              >
+                baize
+              </a>
+            </h1>
             <p className="tagline">
               Five-day market almanac · <em>seeing beneath the noise</em>
             </p>

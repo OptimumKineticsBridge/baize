@@ -124,6 +124,14 @@ export function V3App() {
     }
   }, []);
 
+  const goHome = useCallback(() => {
+    if (window.location.hash && window.location.hash !== "#/") {
+      window.location.hash = "#/";
+    }
+    setRoute({ view: "ledger" });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
@@ -395,13 +403,30 @@ export function V3App() {
         </div>
 
         <div className="masthead-title-row">
-          <div className="seal" aria-hidden="true">
+          <a
+            className="seal brand-home-link"
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              goHome();
+            }}
+            aria-label="baize v3 home"
+          >
             <span>白</span>
             <span>泽</span>
-          </div>
+          </a>
           <div className="masthead-center">
             <h1 className="wordmark">
-              baize <sup className="edition-sup">III</sup>
+              <a
+                className="wordmark-link"
+                href="#/"
+                onClick={(e) => {
+                  e.preventDefault();
+                  goHome();
+                }}
+              >
+                baize <sup className="edition-sup">III</sup>
+              </a>
             </h1>
             <p className="tagline">
               Japanese candlesticks &amp; forecasts ·{" "}
