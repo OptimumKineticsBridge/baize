@@ -429,6 +429,14 @@ body {
   display: flex;
   gap: 16px;
   overflow-x: auto;
+  overflow-y: hidden;
+  margin-bottom: -1px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab-link {
@@ -442,7 +450,6 @@ body {
   letter-spacing: 0.04em;
   cursor: pointer;
   white-space: nowrap;
-  margin-bottom: -1px;
 }
 
 .tab-link:hover {
@@ -576,6 +583,13 @@ body {
   padding-top: 10px;
   border-top: 1px solid var(--rule);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.oracle-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .oracle-nav-label {
