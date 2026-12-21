@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   computeProjectedRangePct,
-  fetchHistory,
+  fetchByPath,
   fetchIndex,
   fetchLatest,
+  fetchModelHistory,
   formatINR,
   formatPct,
   formatShortDate,
@@ -13,9 +14,10 @@ import {
   shortModelName,
 } from "./api";
 import { Sparkline } from "./components/Sparkline";
-import { StockSheet } from "./components/StockSheet";
+import { StockSheet, type ModelComparisonRow } from "./components/StockSheet";
 import type {
   FilterMode,
+  ModelType,
   ScreenIndex,
   ScreenPayload,
   SortMode,
@@ -32,11 +34,19 @@ function loadInitialTheme(): "paper" | "ink" {
   }
 }
 
+interface OracleOption {
+  id: string;
+  label: string;
+  type: ModelType;
+  path: string;
+}
+
 export function App() {
   const [theme, setTheme] = useState<"paper" | "ink">(loadInitialTheme);
   const [indexData, setIndexData] = useState<ScreenIndex | null>(null);
-  const [payload, setPayload] = useState<ScreenPayload | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string>("");
   const [selectedDate, setSelectedDate] = useState<string>("latest");
+  const [bundleCache, setBundleCache] = useState<Record<string, ScreenPayload>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,7 +54,8 @@ export function App() {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
-  const [activeStock, setActiveStock] = useState<StockPrediction | null>(null);
+  const [activeSymbol, setActiveSymbol] = useState<string | null>(null);
+  const initRef = useRef(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -59,16 +70,84 @@ export function App() {
     }
   }, [theme]);
 
-  const loadData = useCallback(async (targetDate: string) => {
+  const oracles = useMemo<OracleOption[]>(() => {
+    if (!indexData) return [];
+    const list: OracleOption[] = [];
+    if (indexData.consensus_path && indexData.models && indexData.models.length > 1) {
+      list.push({
+        id: "consensus",
+        label: "Consensus",
+        type: "consensus",
+        path: indexData.consensus_path,
+      });
+    }
+    if (indexData.models && indexData.models.length > 0) {
+      for (const m of indexData.models) {
+        list.push({ id: m.id, label: m.label, type: m.type, path: m.path });
+      }
+    } else {
+      list.push({
+        id: indexData.primary_model_id ?? "kronos-base",
+        label: shortModelName(indexData.model),
+        type: "ohlc",
+        path: indexData.latest_path || "data/latest.json",
+      });
+    }
+    return list;
+  }, [indexData]);
+
+  const cacheKey = (modelId: string, date: string) => `${modelId}::${date}`;
+
+  const fetchAllLatest = useCallback(async (forceRefresh = false) => {
     setLoading(true);
     setError(null);
     try {
-      const [idx, data] = await Promise.all([
-        fetchIndex(),
-        targetDate === "latest" ? fetchLatest() : fetchHistory(targetDate),
-      ]);
+      const idx = await fetchIndex();
       setIndexData(idx);
-      setPayload(data);
+
+      const opts: OracleOption[] = [];
+      if (idx.consensus_path && idx.models && idx.models.length > 1) {
+        opts.push({ id: "consensus", label: "Consensus", type: "consensus", path: idx.consensus_path });
+      }
+      if (idx.models && idx.models.length > 0) {
+        for (const m of idx.models) {
+          opts.push({ id: m.id, label: m.label, type: m.type, path: m.path });
+        }
+      } else {
+        opts.push({
+          id: idx.primary_model_id ?? "kronos-base",
+          label: shortModelName(idx.model),
+          type: "ohlc",
+          path: idx.latest_path || "data/latest.json",
+        });
+      }
+
+      const defaultId = opts[0]?.id ?? "kronos-base";
+      setSelectedModelId((prev) =>
+        !forceRefresh && prev && opts.some((o) => o.id === prev) ? prev : prev || defaultId
+      );
+
+      // Prefetch all models for instant tab switching & side-by-side comparison
+      const fetchedEntries = await Promise.all(
+        opts.map(async (opt) => {
+          try {
+            const p = await fetchByPath(opt.path);
+            return [cacheKey(opt.id, "latest"), p] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const nextMap: Record<string, ScreenPayload> = {};
+      for (const entry of fetchedEntries) {
+        if (entry) nextMap[entry[0]] = entry[1];
+      }
+      if (Object.keys(nextMap).length === 0) {
+        const fallback = await fetchLatest();
+        nextMap[cacheKey(defaultId, "latest")] = fallback;
+      }
+      setBundleCache((prev) => (forceRefresh ? nextMap : { ...prev, ...nextMap }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data.");
     } finally {
@@ -77,8 +156,49 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    void loadData(selectedDate);
-  }, [loadData, selectedDate]);
+    if (initRef.current) return;
+    initRef.current = true;
+    void fetchAllLatest(false);
+  }, [fetchAllLatest]);
+
+  // Fetch historical snapshot on demand when user changes date
+  useEffect(() => {
+    if (!indexData || !selectedModelId || selectedDate === "latest") return;
+    const key = cacheKey(selectedModelId, selectedDate);
+    if (bundleCache[key]) return;
+    const isLegacy = !(indexData.models && indexData.models.length > 0);
+    setLoading(true);
+    setError(null);
+    fetchModelHistory(selectedModelId, selectedDate, isLegacy)
+      .then((data) => {
+        setBundleCache((prev) => ({ ...prev, [key]: data }));
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "History snapshot unavailable.");
+      })
+      .finally(() => setLoading(false));
+  }, [indexData, selectedModelId, selectedDate, bundleCache]);
+
+  const activeOracle = useMemo<OracleOption | undefined>(
+    () => oracles.find((o) => o.id === selectedModelId) ?? oracles[0],
+    [oracles, selectedModelId]
+  );
+
+  const payload = activeOracle
+    ? bundleCache[cacheKey(activeOracle.id, selectedDate)] ?? null
+    : null;
+
+  const activeModelType: ModelType =
+    payload?.model_type ?? activeOracle?.type ?? "ohlc";
+  const activeModelLabel: string =
+    activeOracle?.label ?? payload?.model_label ?? "Kronos Base";
+
+  // Reset "agree" filter if switching away from consensus
+  useEffect(() => {
+    if (filter === "agree" && activeModelType !== "consensus") {
+      setFilter("all");
+    }
+  }, [filter, activeModelType]);
 
   const toggleWatch = useCallback((symbol: string) => {
     setWatchlist((prev) => {
@@ -106,11 +226,32 @@ export function App() {
     return map;
   }, [payload]);
 
+  const activeStock = activeSymbol ? stockBySymbol.get(activeSymbol) ?? null : null;
+
+  const comparisonRows = useMemo<ModelComparisonRow[]>(() => {
+    if (!activeSymbol || oracles.length <= 1) return [];
+    const rows: ModelComparisonRow[] = [];
+    for (const opt of oracles) {
+      const b = bundleCache[cacheKey(opt.id, selectedDate)];
+      const match = b?.results.find((r) => r.symbol === activeSymbol);
+      if (match) {
+        rows.push({
+          id: opt.id,
+          label: opt.label,
+          predReturnPct: match.pred_return_pct,
+          isCurrent: opt.id === activeOracle?.id,
+        });
+      }
+    }
+    return rows;
+  }, [activeSymbol, oracles, bundleCache, selectedDate, activeOracle]);
+
   const filteredStocks = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
       if (filter === "bullish" && s.pred_return_pct <= 0) return false;
       if (filter === "bearish" && s.pred_return_pct >= 0) return false;
+      if (filter === "agree" && s.agreement_dir === "split") return false;
       if (filter === "watchlist" && !watchSet.has(s.symbol)) return false;
       if (q) {
         return (
@@ -149,7 +290,7 @@ export function App() {
             {payload
               ? formatShortDate(payload.last_market_date).toUpperCase()
               : "EDITION"}
-            {payload ? ` · ${shortModelName(payload.model).toUpperCase()}` : ""}
+            {activeOracle ? ` · ${activeOracle.label.toUpperCase()}` : ""}
           </span>
 
           <div className="utility-actions">
@@ -181,7 +322,10 @@ export function App() {
             <button
               type="button"
               className="utility-btn"
-              onClick={() => void loadData(selectedDate)}
+              onClick={() => {
+                setSelectedDate("latest");
+                void fetchAllLatest(true);
+              }}
               disabled={loading}
               aria-label="Refresh edition"
               title="Refresh"
@@ -206,6 +350,26 @@ export function App() {
             <span className="vertical-note">山海经</span>
           </div>
         </div>
+
+        {oracles.length > 1 && (
+          <nav className="oracle-nav" aria-label="Forecast model selector">
+            <span className="oracle-nav-label">ORACLE</span>
+            <div className="oracle-tabs" role="tablist">
+              {oracles.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeOracle?.id === opt.id}
+                  className={`oracle-tab ${activeOracle?.id === opt.id ? "active" : ""}`}
+                  onClick={() => setSelectedModelId(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </nav>
+        )}
       </header>
 
       <main className="main-flow">
@@ -216,7 +380,7 @@ export function App() {
             <button
               type="button"
               className="ink-btn"
-              onClick={() => void loadData(selectedDate)}
+              onClick={() => void fetchAllLatest(true)}
             >
               Reload
             </button>
@@ -225,7 +389,7 @@ export function App() {
 
         {loading && !payload && (
           <div className="loading-sheet" aria-busy="true">
-            <p>Typesetting latest edition…</p>
+            <p>Typesetting {activeModelLabel}…</p>
           </div>
         )}
 
@@ -240,7 +404,11 @@ export function App() {
             <section className="lead-section" aria-label="Market overview">
               <div className="lead-grid">
                 <div className="lead-headline">
-                  <span className="kicker">Index Forecast Pulse</span>
+                  <span className="kicker">
+                    {activeModelType === "consensus"
+                      ? `Consensus Pulse · ${payload.model_ids?.length ?? 0} Models`
+                      : `${activeModelLabel} Pulse`}
+                  </span>
                   <div
                     className={`lead-figure ${
                       summary.avg_pred_return_pct >= 0 ? "text-bull" : "text-bear"
@@ -249,8 +417,10 @@ export function App() {
                     {formatPct(summary.avg_pred_return_pct)}
                   </div>
                   <p className="lead-caption">
-                    Mean {payload.pred_len}-day projected return across{" "}
-                    {summary.total_stocks} constituents.
+                    {activeModelType === "consensus" &&
+                    typeof summary.unanimous_count === "number"
+                      ? `${summary.unanimous_count} of ${summary.total_stocks} issues show unanimous direction across all models.`
+                      : `Mean ${payload.pred_len}-day projected return across ${summary.total_stocks} constituents.`}
                   </p>
                 </div>
 
@@ -264,7 +434,7 @@ export function App() {
                           key={sym}
                           type="button"
                           className="mover-row"
-                          onClick={() => s && setActiveStock(s)}
+                          onClick={() => s && setActiveSymbol(sym)}
                         >
                           <span className="mover-sym">{sym}</span>
                           <span className="mover-val text-bull">
@@ -283,7 +453,7 @@ export function App() {
                           key={sym}
                           type="button"
                           className="mover-row"
-                          onClick={() => s && setActiveStock(s)}
+                          onClick={() => s && setActiveSymbol(sym)}
                         >
                           <span className="mover-sym">{sym}</span>
                           <span className="mover-val text-bear">
@@ -341,6 +511,14 @@ export function App() {
                   {(
                     [
                       ["all", `All (${summary.total_stocks})`],
+                      ...(activeModelType === "consensus"
+                        ? [
+                            [
+                              "agree",
+                              `Unanimous (${summary.unanimous_count ?? 0})`,
+                            ] as [FilterMode, string],
+                          ]
+                        : []),
                       ["bullish", `Advancing (${summary.bullish_count})`],
                       ["bearish", `Declining (${summary.bearish_count})`],
                       ["watchlist", `Pinned (${watchlist.length})`],
@@ -394,15 +572,23 @@ export function App() {
                   const isBull = stock.pred_return_pct >= 0;
                   const watched = watchSet.has(stock.symbol);
                   const rank = rankBySymbol.get(stock.symbol) ?? 0;
+                  const hasAgree =
+                    activeModelType === "consensus" &&
+                    stock.model_count &&
+                    stock.agreement_count;
+                  const unanimous =
+                    stock.agreement_dir === "bullish" ||
+                    stock.agreement_dir === "bearish";
+
                   return (
                     <article
                       key={stock.symbol}
                       className="ledger-row"
-                      onClick={() => setActiveStock(stock)}
+                      onClick={() => setActiveSymbol(stock.symbol)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setActiveStock(stock);
+                          setActiveSymbol(stock.symbol);
                         }
                       }}
                       tabIndex={0}
@@ -431,6 +617,15 @@ export function App() {
                       <div className="row-issue">
                         <div className="issue-top">
                           <span className="issue-symbol">{stock.symbol}</span>
+                          {hasAgree && (
+                            <span
+                              className={`agree-tag ${unanimous ? "unanimous" : "split"}`}
+                            >
+                              {unanimous
+                                ? `${stock.agreement_count}/${stock.model_count} AGREE`
+                                : "SPLIT"}
+                            </span>
+                          )}
                         </div>
                         <div className="issue-name">{stock.name}</div>
                         <div className="issue-price">
@@ -461,8 +656,9 @@ export function App() {
                 白泽
               </div>
               <p className="colophon-text">
-                Generated from time-series forecasts by <em>Kronos</em> for
-                independent research — not investment advice.
+                Generated from time-series forecasts by{" "}
+                <em>{oracles.map((o) => o.label).join(", ")}</em> for independent
+                research — not investment advice.
               </p>
               <p className="colophon-meta">
                 Printed {formatUpdatedAt(payload.generated_at_utc)} IST
@@ -477,9 +673,13 @@ export function App() {
       <StockSheet
         stock={activeStock}
         rank={activeStock ? (rankBySymbol.get(activeStock.symbol) ?? null) : null}
+        modelType={activeModelType}
+        modelLabel={activeModelLabel}
+        comparisonRows={comparisonRows}
         isWatched={activeStock ? watchSet.has(activeStock.symbol) : false}
         onToggleWatch={toggleWatch}
-        onClose={() => setActiveStock(null)}
+        onSelectModel={(id) => setSelectedModelId(id)}
+        onClose={() => setActiveSymbol(null)}
       />
     </div>
   );

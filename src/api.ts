@@ -1,7 +1,7 @@
 import type { ScreenIndex, ScreenPayload, StockPrediction } from "./types";
 
-const DATA_BASE_URL =
-  "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main/data";
+const REPO_RAW_BASE =
+  "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main";
 const WATCHLIST_KEY = "baize:watchlist:v1";
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -13,15 +13,27 @@ async function fetchJson<T>(url: string): Promise<T> {
 }
 
 export function fetchIndex(): Promise<ScreenIndex> {
-  return fetchJson<ScreenIndex>(`${DATA_BASE_URL}/index.json`);
+  return fetchJson<ScreenIndex>(`${REPO_RAW_BASE}/data/index.json`);
+}
+
+export function fetchByPath(repoRelativePath: string): Promise<ScreenPayload> {
+  const clean = repoRelativePath.replace(/^\/+/, "");
+  return fetchJson<ScreenPayload>(`${REPO_RAW_BASE}/${clean}`);
 }
 
 export function fetchLatest(): Promise<ScreenPayload> {
-  return fetchJson<ScreenPayload>(`${DATA_BASE_URL}/latest.json`);
+  return fetchByPath("data/latest.json");
 }
 
-export function fetchHistory(date: string): Promise<ScreenPayload> {
-  return fetchJson<ScreenPayload>(`${DATA_BASE_URL}/history/${date}.json`);
+export function fetchModelHistory(
+  modelId: string,
+  date: string,
+  isLegacySingleModel: boolean
+): Promise<ScreenPayload> {
+  if (isLegacySingleModel) {
+    return fetchByPath(`data/history/${date}.json`);
+  }
+  return fetchByPath(`data/models/${modelId}/history/${date}.json`);
 }
 
 export function loadWatchlist(): string[] {
@@ -39,7 +51,7 @@ export function saveWatchlist(symbols: string[]): void {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(symbols));
   } catch {
-    // Ignore storage quota / privacy mode errors
+    // Ignore storage errors
   }
 }
 

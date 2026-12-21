@@ -530,11 +530,129 @@ body {
   min-width: 0;
 }
 
+.issue-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
 .issue-symbol {
   font-family: var(--font-sans);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.agree-tag {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 1px 5px;
+  border-radius: 2px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-muted);
+}
+
+.agree-tag.unanimous {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--paper-tint);
+}
+
+/* Oracle / model switcher strip */
+.oracle-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  overflow-x: auto;
+}
+
+.oracle-nav-label {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--seal);
+  flex-shrink: 0;
+}
+
+.oracle-tabs {
+  display: flex;
+  gap: 14px;
+  flex: 1;
+}
+
+.oracle-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 3px 0 4px;
+  color: var(--ink-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.oracle-tab:hover {
+  color: var(--ink);
+}
+
+.oracle-tab.active {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+
+/* Side-by-side model comparison inside dossier sheet */
+.compare-strip {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px;
+}
+
+.compare-cell {
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.compare-cell.current {
+  border-color: var(--ink);
+  background: var(--paper-tint);
+}
+
+.compare-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.compare-cell strong {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 
 .issue-name {
