@@ -81,6 +81,7 @@ body {
   margin: 0 auto;
   padding: max(12px, env(safe-area-inset-top)) 20px
     max(40px, env(safe-area-inset-bottom));
+  overflow-x: clip;
 }
 
 /* ── Masthead ── */
@@ -106,12 +107,18 @@ body {
   font-size: 10.5px;
   letter-spacing: 0.1em;
   color: var(--ink-muted);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .utility-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .inline-select {
@@ -123,6 +130,7 @@ body {
   padding: 2px 4px;
   font-family: var(--font-mono);
   font-size: 11px;
+  max-width: 100%;
   cursor: pointer;
 }
 
@@ -1387,6 +1395,19 @@ body {
   .masthead-title-row {
     grid-template-columns: 44px 1fr 24px;
   }
+  .broadsheet {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .utility-actions {
+    width: 100%;
+    gap: 6px;
+  }
+  .utility-btn {
+    padding: 3px 6px;
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
   .seal {
     width: 42px;
     height: 42px;
@@ -2330,8 +2351,9 @@ body {
 /* Models Architecture & Methodology Page */
 .models-nav-right {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .models-principles {
