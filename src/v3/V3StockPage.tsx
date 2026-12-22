@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { formatINR, formatPct, formatShortDate, getStockTurnoverCr } from "../api";
-import { RiskSizingCard } from "../components/RiskSizingCard";
 import { SignalDecompositionCard } from "../components/SignalDecompositionCard";
 import type { ModelComparisonRow } from "../components/StockSheet";
 import { StockTrackRecordCard } from "../components/StockTrackRecordCard";
-import type { ConsensusCalibration, ModelType, StockHistoryRow, StockPrediction } from "../types";
+import { XiezhiConfidenceCard } from "../components/XiezhiConfidenceCard";
+import type {
+  ConsensusCalibration,
+  ModelType,
+  StockHistoryRow,
+  StockPrediction,
+  XiezhiSnapshotBundle,
+} from "../types";
 import { CombinedChart } from "./CombinedChart";
 import { evaluateConfirmation } from "./confirmation";
 import type { CandlestickEntry } from "./types";
@@ -25,6 +31,7 @@ interface V3PageProps {
   candleInfo: CandlestickEntry | null;
   activeModelId?: string;
   stockHistoryRows?: StockHistoryRow[];
+  xiezhiBundle?: XiezhiSnapshotBundle | null;
   rank: number | null;
   totalStocks?: number | null;
   calibration?: ConsensusCalibration | null;
@@ -46,6 +53,7 @@ export function V3StockPage({
   candleInfo,
   activeModelId = "lgbm-5d",
   stockHistoryRows = [],
+  xiezhiBundle = null,
   rank,
   totalStocks = null,
   calibration = null,
@@ -500,7 +508,7 @@ export function V3StockPage({
         </div>
 
         <div className="dossier-rail">
-          <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+          <XiezhiConfidenceCard stock={stock} xiezhiBundle={xiezhiBundle} />
 
           <SignalDecompositionCard
             stock={stock}

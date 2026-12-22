@@ -10,6 +10,8 @@ import type {
   ScreenSummary,
   StockHistoryBundle,
   StockPrediction,
+  XiezhiSnapshotBundle,
+  XiezhiStockSnapshot,
 } from "./types";
 import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
 
@@ -248,4 +250,42 @@ export function parseStockHistoryBundle(raw: unknown): StockHistoryBundle | null
   if (!isRecord(raw)) return null;
   if (!isRecord(raw.stocks) || !Array.isArray(raw.dates)) return null;
   return raw as unknown as StockHistoryBundle;
+}
+
+/** Validate live Xiezhi universe snapshot JSON without failing on isolated bad rows. */
+export function parseXiezhiSnapshotBundle(raw: unknown): XiezhiSnapshotBundle | null {
+  if (!isRecord(raw) || !isRecord(raw.universe_snapshot)) return null;
+  const stocks: Record<string, XiezhiStockSnapshot> = {};
+  for (const [sym, entry] of Object.entries(raw.universe_snapshot)) {
+    if (!isRecord(entry) || !isFiniteNum(entry.confidence)) continue;
+    stocks[sym.trim().toUpperCase()] = {
+      sector: isNonEmptyStr(entry.sector) ? entry.sector : undefined,
+      asset_class: isNonEmptyStr(entry.asset_class) ? entry.asset_class : undefined,
+      close: isFiniteNum(entry.close) ? entry.close : undefined,
+      confidence: entry.confidence,
+      ann_vol_pct: isFiniteNum(entry.ann_vol_pct) ? entry.ann_vol_pct : undefined,
+      stop_pct: isFiniteNum(entry.stop_pct) ? entry.stop_pct : undefined,
+      turnover_20d_cr: isFiniteNum(entry.turnover_20d_cr) ? entry.turnover_20d_cr : undefined,
+    };
+  }
+  const r = isRecord(raw.regime) ? raw.regime : null;
+  const regime =
+    r &&
+    isNonEmptyStr(r.status) &&
+    isFiniteNum(r.strict_throttle) &&
+    typeof r.index_above_ema100 === "boolean" &&
+    isFiniteNum(r.breadth_above_ema50_pct)
+      ? {
+          status: r.status,
+          strict_throttle: r.strict_throttle,
+          index_above_ema100: r.index_above_ema100,
+          breadth_above_ema50_pct: r.breadth_above_ema50_pct,
+        }
+      : null;
+
+  return {
+    last_market_date: isNonEmptyStr(raw.last_market_date) ? raw.last_market_date : null,
+    regime,
+    stocks,
+  };
 }

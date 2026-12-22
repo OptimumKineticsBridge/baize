@@ -268,3 +268,24 @@ export interface StockHistoryBundle {
   dates: string[];
   stocks: Record<string, { rows: StockHistoryRow[] }>;
 }
+
+export interface XiezhiStockSnapshot {
+  sector?: string;
+  asset_class?: string;
+  close?: number;
+  confidence: number;
+  ann_vol_pct?: number;
+  stop_pct?: number;
+  turnover_20d_cr?: number;
+}
+
+export interface XiezhiSnapshotBundle {
+  last_market_date: string | null;
+  regime: {
+    status: string;
+    strict_throttle: number;
+    index_above_ema100: boolean;
+    breadth_above_ema50_pct: number;
+  } | null;
+  stocks: Record<string, XiezhiStockSnapshot>;
+}

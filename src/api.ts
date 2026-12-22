@@ -4,6 +4,7 @@ import {
   parseScreenIndex,
   parseScreenPayload,
   parseStockHistoryBundle,
+  parseXiezhiSnapshotBundle,
 } from "./schema";
 import type {
   DataHealthWarning,
@@ -14,11 +15,14 @@ import type {
   StockHistoryBundle,
   StockPrediction,
   TechFilterMode,
+  XiezhiSnapshotBundle,
 } from "./types";
 import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
 
 const REPO_RAW_BASE =
   "https://raw.githubusercontent.com/nabhat/tradingmaster-data/main";
+const XIEZHI_RAW_URL =
+  "https://raw.githubusercontent.com/OptimumKineticsBridge/xiezhi-data/main/data/latest.json";
 const WATCHLIST_KEY = "baize:watchlist:v1";
 
 async function fetchJson(url: string): Promise<unknown> {
@@ -72,6 +76,21 @@ export async function fetchStockHistory(
     });
     if (!res.ok) return null;
     return parseStockHistoryBundle(await res.json());
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchXiezhiSnapshot(
+  bustCache = false
+): Promise<XiezhiSnapshotBundle | null> {
+  const qs = bustCache ? `?t=${Date.now()}` : "";
+  try {
+    const res = await fetch(`${XIEZHI_RAW_URL}${qs}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return parseXiezhiSnapshotBundle(await res.json());
   } catch {
     return null;
   }

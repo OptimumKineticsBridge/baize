@@ -9,6 +9,7 @@ import {
   fetchModelHistory,
   fetchScorecard,
   fetchStockHistory,
+  fetchXiezhiSnapshot,
   formatINR,
   formatPct,
   formatShortDate,
@@ -40,6 +41,7 @@ import type {
   StockPrediction,
   TechFilterMode,
   TurnoverFloor,
+  XiezhiSnapshotBundle,
 } from "./types";
 import type { CandlestickBundle } from "./v3/types";
 
@@ -95,6 +97,7 @@ export function App() {
   const [modelLoadErrors, setModelLoadErrors] = useState<Record<string, string>>({});
   const [scorecard, setScorecard] = useState<ScorecardBundle | null>(null);
   const [stockHistory, setStockHistory] = useState<StockHistoryBundle | null>(null);
+  const [xiezhiBundle, setXiezhiBundle] = useState<XiezhiSnapshotBundle | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -209,7 +212,7 @@ export function App() {
     setError(null);
     try {
       const nextLoadErrors: Record<string, string> = {};
-      const [idx, cData, sc, sh] = await Promise.all([
+      const [idx, cData, sc, sh, xz] = await Promise.all([
         fetchIndex(),
         fetchCandlesticks(forceRefresh).catch((err) => {
           nextLoadErrors.candlesticks =
@@ -218,11 +221,13 @@ export function App() {
         }),
         fetchScorecard(forceRefresh),
         fetchStockHistory(forceRefresh),
+        fetchXiezhiSnapshot(forceRefresh),
       ]);
       setIndexData(idx);
       setCandlesData(cData);
       setScorecard(sc);
       setStockHistory(sh);
+      setXiezhiBundle(xz);
 
       const opts: OracleOption[] = [];
       if (idx.consensus_path && idx.models && idx.models.length > 1) {
@@ -590,6 +595,7 @@ export function App() {
             candleInfo={candlesData?.stocks[activeStock.symbol] ?? null}
             activeModelId={activeOracle?.id ?? "lgbm-5d"}
             stockHistoryRows={stockHistory?.stocks[activeStock.symbol]?.rows ?? []}
+            xiezhiBundle={xiezhiBundle}
             rank={rankBySymbol.get(activeStock.symbol) ?? null}
             totalStocks={payload.results.length}
             calibration={payload.calibration ?? indexData?.consensus_calibration ?? null}

@@ -7,6 +7,7 @@ import {
   parseScreenIndex,
   parseScreenPayload,
   parseStockHistoryBundle,
+  parseXiezhiSnapshotBundle,
   SchemaValidationError,
 } from "./schema.ts";
 
@@ -225,6 +226,27 @@ test("parseStockHistoryBundle validates per-stock history map", () => {
       stocks: { RELIANCE: { rows: [] } },
     })
   );
+});
+
+test("parseXiezhiSnapshotBundle extracts -20..+20 trend confidence and skips bad rows", () => {
+  assert.equal(parseXiezhiSnapshotBundle({}), null);
+  const parsed = parseXiezhiSnapshotBundle({
+    last_market_date: "2026-12-21",
+    regime: {
+      status: "CASH_SHIELD",
+      strict_throttle: 0.0,
+      index_above_ema100: false,
+      breadth_above_ema50_pct: 31.7,
+    },
+    universe_snapshot: {
+      lauruslabs: { confidence: 20.0, ann_vol_pct: 40.9, stop_pct: 12.89 },
+      badrow: { confidence: "NaN" },
+    },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.regime?.status, "CASH_SHIELD");
+  assert.equal(parsed.stocks.LAURUSLABS?.confidence, 20.0);
+  assert.equal(parsed.stocks.BADROW, undefined);
 });
 
 test("tradingViewChartUrl formats NSE symbols cleanly", () => {

@@ -1,11 +1,17 @@
 import { useEffect } from "react";
 import { formatINR, formatPct, formatShortDate, getStockTurnoverCr } from "../api";
-import type { ConsensusCalibration, ModelType, StockHistoryRow, StockPrediction } from "../types";
+import type {
+  ConsensusCalibration,
+  ModelType,
+  StockHistoryRow,
+  StockPrediction,
+  XiezhiSnapshotBundle,
+} from "../types";
 import type { CandlestickEntry } from "../v3/types";
 import { ForecastChart } from "./ForecastChart";
-import { RiskSizingCard } from "./RiskSizingCard";
 import { SignalDecompositionCard } from "./SignalDecompositionCard";
 import { StockTrackRecordCard } from "./StockTrackRecordCard";
+import { XiezhiConfidenceCard } from "./XiezhiConfidenceCard";
 
 export interface ModelComparisonRow {
   id: string;
@@ -19,6 +25,7 @@ interface StockSheetProps {
   candleInfo?: CandlestickEntry | null;
   activeModelId?: string;
   stockHistoryRows?: StockHistoryRow[];
+  xiezhiBundle?: XiezhiSnapshotBundle | null;
   rank: number | null;
   totalStocks?: number | null;
   calibration?: ConsensusCalibration | null;
@@ -39,6 +46,7 @@ export function StockSheet({
   candleInfo = null,
   activeModelId = "lgbm-5d",
   stockHistoryRows = [],
+  xiezhiBundle = null,
   rank,
   totalStocks = null,
   calibration = null,
@@ -376,7 +384,7 @@ export function StockSheet({
           </div>
 
           <div className="dossier-rail">
-            <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+            <XiezhiConfidenceCard stock={stock} xiezhiBundle={xiezhiBundle} />
 
             <SignalDecompositionCard
               stock={stock}
