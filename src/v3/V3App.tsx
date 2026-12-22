@@ -23,6 +23,7 @@ import { ConsentBanner } from "../components/ConsentBanner";
 import { FreshnessBanner } from "../components/FreshnessBanner";
 import { HomeDesk } from "../components/HomeDesk";
 import { ModelsPage } from "../components/ModelsPage";
+import { OutOfCoverageCard } from "../components/OutOfCoverageCard";
 import { RegimePill } from "../components/RegimePill";
 import { ScorecardPage } from "../components/ScorecardPage";
 import { Sparkline } from "../components/Sparkline";
@@ -601,6 +602,10 @@ export function V3App() {
             onSelectModel={(id) => setSelectedModelId(id)}
             onBack={goBack}
           />
+        )}
+
+        {route.view === "stock" && payload && !loading && !activeStock && activeSymbol && (
+          <OutOfCoverageCard symbol={activeSymbol} onBack={goBack} />
         )}
 
         {route.view === "ledger" && payload && summary && (

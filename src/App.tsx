@@ -24,6 +24,7 @@ import { ConsentBanner } from "./components/ConsentBanner";
 import { FreshnessBanner } from "./components/FreshnessBanner";
 import { HomeDesk } from "./components/HomeDesk";
 import { ModelsPage } from "./components/ModelsPage";
+import { OutOfCoverageCard } from "./components/OutOfCoverageCard";
 import { RegimePill } from "./components/RegimePill";
 import { ScorecardPage } from "./components/ScorecardPage";
 import { Sparkline } from "./components/Sparkline";
@@ -606,6 +607,10 @@ export function App() {
             onSelectModel={(id) => setSelectedModelId(id)}
             onClose={closeStock}
           />
+        )}
+
+        {route.view === "stock" && payload && !loading && !activeStock && activeSymbol && (
+          <OutOfCoverageCard symbol={activeSymbol} onBack={closeStock} />
         )}
 
         {route.view === "ledger" && payload && summary && (
