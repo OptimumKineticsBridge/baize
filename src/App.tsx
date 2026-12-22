@@ -20,6 +20,7 @@ import {
 } from "./api";
 import { ConsentBanner } from "./components/ConsentBanner";
 import { FreshnessBanner } from "./components/FreshnessBanner";
+import { HomeDesk } from "./components/HomeDesk";
 import { RegimePill } from "./components/RegimePill";
 import { ScorecardPage } from "./components/ScorecardPage";
 import { Sparkline } from "./components/Sparkline";
@@ -615,7 +616,7 @@ export function App() {
                 <div className="lead-movers">
                   <div className="mover-col">
                     <span className="kicker">Strongest</span>
-                    {summary.top_gainers.slice(0, 3).map((sym) => {
+                    {summary.top_gainers.slice(0, 5).map((sym) => {
                       const s = stockBySymbol.get(sym);
                       return (
                         <button
@@ -634,7 +635,7 @@ export function App() {
                   </div>
                   <div className="mover-col">
                     <span className="kicker">Weakest</span>
-                    {summary.top_losers.slice(0, 3).map((sym) => {
+                    {summary.top_losers.slice(0, 5).map((sym) => {
                       const s = stockBySymbol.get(sym);
                       return (
                         <button
@@ -673,7 +674,9 @@ export function App() {
               </div>
             </section>
 
-            <section className="toolbar" aria-label="Search and filter">
+            <div className="home-layout">
+              <div className="home-main">
+                <section className="toolbar" aria-label="Search and filter">
               <div className="search-line">
                 <span className="search-label">INDEX</span>
                 <input
@@ -835,6 +838,12 @@ export function App() {
                                 : "SPLIT"}
                             </span>
                           )}
+                          {candlesData?.stocks[stock.symbol]?.patterns[0] ? (
+                            <span className="candle-badge">
+                              {candlesData.stocks[stock.symbol].patterns[0].kanji}{" "}
+                              {candlesData.stocks[stock.symbol].patterns[0].name}
+                            </span>
+                          ) : null}
                         </div>
                         <div className="issue-name">{stock.name}</div>
                         <div className="issue-price">
@@ -859,6 +868,19 @@ export function App() {
                 })}
               </section>
             )}
+              </div>
+
+              <HomeDesk
+                indexData={indexData}
+                payload={payload}
+                candlesData={candlesData}
+                scorecard={scorecard}
+                activeModelId={activeOracle?.id ?? "consensus"}
+                onSelectModel={(id) => setSelectedModelId(id)}
+                onOpenStock={openStock}
+                onOpenScorecard={openScorecard}
+              />
+            </div>
 
             <footer className="colophon">
               <div className="colophon-seal" aria-hidden="true">
