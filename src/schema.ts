@@ -1,4 +1,5 @@
 import type {
+  ConfluenceScorecard,
   ForecastDay,
   MarketRegime,
   ModelMeta,
@@ -172,10 +173,75 @@ export function parseCandlestickBundle(raw: unknown): CandlestickBundle {
   return raw as unknown as CandlestickBundle;
 }
 
+const CONFLUENCE_COHORTS = [
+  "ALIGNED BULLISH",
+  "SINGLE / UNCONFIRMED",
+  "SIGNAL CONFLICT",
+  "ALIGNED BEARISH",
+] as const;
+
+function isOptionalFiniteNum(val: unknown): val is number | null | undefined {
+  return val === null || val === undefined || isFiniteNum(val);
+}
+
+function isConfluenceCohortMetrics(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  return (
+    isFiniteNum(val.n_dates_present) &&
+    isFiniteNum(val.n_obs) &&
+    isFiniteNum(val.avg_names_per_day) &&
+    isOptionalFiniteNum(val.mean_ret_pct) &&
+    isOptionalFiniteNum(val.excess_vs_univ_pct) &&
+    isOptionalFiniteNum(val.hit_rate_pct)
+  );
+}
+
+function isConfluenceWindowSummary(val: unknown): boolean {
+  if (!isRecord(val)) return false;
+  if (
+    !isFiniteNum(val.n_dates) ||
+    !isOptionalFiniteNum(val.aligned_spread_pct) ||
+    !isOptionalFiniteNum(val.aligned_excess_spread_pct) ||
+    !isRecord(val.cohorts)
+  ) {
+    return false;
+  }
+  const cohorts = val.cohorts;
+  return CONFLUENCE_COHORTS.every((k) => isConfluenceCohortMetrics(cohorts[k]));
+}
+
+function parseConfluenceScorecard(raw: unknown): ConfluenceScorecard | null {
+  if (!isRecord(raw)) return null;
+  if (
+    !isFiniteNum(raw.horizon) ||
+    !Array.isArray(raw.settled_dates) ||
+    !raw.settled_dates.every((d) => isNonEmptyStr(d)) ||
+    !isConfluenceWindowSummary(raw)
+  ) {
+    return null;
+  }
+  if (raw.windows !== undefined && raw.windows !== null) {
+    if (!isRecord(raw.windows)) return null;
+    for (const key of ["30d", "90d", "all"] as const) {
+      const w = raw.windows[key];
+      if (w !== undefined && w !== null && !isConfluenceWindowSummary(w)) {
+        return null;
+      }
+    }
+  }
+  return raw as unknown as ConfluenceScorecard;
+}
+
 export function parseScorecardBundle(raw: unknown): ScorecardBundle | null {
   if (!isRecord(raw)) return null;
   if (!isRecord(raw.models) || !Array.isArray(raw.pending_dates)) return null;
-  return raw as unknown as ScorecardBundle;
+  const parsed = { ...(raw as unknown as ScorecardBundle) };
+  if (raw.confluence !== undefined && raw.confluence !== null) {
+    parsed.confluence = parseConfluenceScorecard(raw.confluence);
+  } else {
+    parsed.confluence = null;
+  }
+  return parsed;
 }
 
 export function parseStockHistoryBundle(raw: unknown): StockHistoryBundle | null {

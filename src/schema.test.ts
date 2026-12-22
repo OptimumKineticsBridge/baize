@@ -162,7 +162,57 @@ test("parseCandlestickBundle validates structure and rejects bad entries", () =>
 
 test("parseScorecardBundle returns null when malformed", () => {
   assert.equal(parseScorecardBundle({ foo: "bar" }), null);
-  assert.ok(parseScorecardBundle({ models: {}, pending_dates: [], settled_dates_count: 0 }));
+  const basic = parseScorecardBundle({ models: {}, pending_dates: [], settled_dates_count: 0 });
+  assert.ok(basic);
+  assert.equal(basic.confluence, null);
+
+  const cohortRow = {
+    n_dates_present: 19,
+    n_obs: 800,
+    avg_names_per_day: 42.1,
+    mean_ret_pct: 0.95,
+    excess_vs_univ_pct: 0.85,
+    hit_rate_pct: 56.0,
+  };
+  const winBlock = {
+    n_dates: 19,
+    aligned_spread_pct: 1.16,
+    aligned_excess_spread_pct: 1.17,
+    cohorts: {
+      "ALIGNED BULLISH": cohortRow,
+      "SINGLE / UNCONFIRMED": { ...cohortRow, mean_ret_pct: 0.46, excess_vs_univ_pct: 0.34 },
+      "SIGNAL CONFLICT": { ...cohortRow, mean_ret_pct: -0.08, excess_vs_univ_pct: -0.19 },
+      "ALIGNED BEARISH": { ...cohortRow, mean_ret_pct: -0.21, excess_vs_univ_pct: -0.32 },
+    },
+  };
+  const validConf = parseScorecardBundle({
+    models: {},
+    pending_dates: [],
+    settled_dates_count: 19,
+    confluence: {
+      horizon: 5,
+      settled_dates: ["2026-12-11"],
+      ...winBlock,
+      windows: { "30d": winBlock, "90d": winBlock, all: winBlock },
+    },
+  });
+  assert.ok(validConf?.confluence);
+  assert.equal(validConf.confluence.aligned_spread_pct, 1.16);
+  assert.equal(validConf.confluence.cohorts["ALIGNED BULLISH"].avg_names_per_day, 42.1);
+
+  const malformedConf = parseScorecardBundle({
+    models: {},
+    pending_dates: [],
+    settled_dates_count: 19,
+    confluence: {
+      horizon: 5,
+      settled_dates: ["2026-12-11"],
+      n_dates: 19,
+      cohorts: { "ALIGNED BULLISH": cohortRow }, // missing other 3 required cohorts
+    },
+  });
+  assert.ok(malformedConf);
+  assert.equal(malformedConf.confluence, null);
 });
 
 test("parseStockHistoryBundle validates per-stock history map", () => {

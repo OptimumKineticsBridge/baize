@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatPct, formatShortDate, formatUpdatedAt } from "../api";
-import type { ScorecardBundle, ScorecardWindow } from "../types";
+import type { ConfluenceCohortName, ScorecardBundle, ScorecardWindow } from "../types";
 
 type WindowKey = "30d" | "90d" | "all";
 
@@ -21,6 +21,17 @@ function fmtOptPct(val: number | null | undefined, signed = false): string {
   return signed ? formatPct(val) : `${val.toFixed(1)}%`;
 }
 
+const COHORT_ORDER: Array<{
+  key: ConfluenceCohortName;
+  label: string;
+  tone: string;
+}> = [
+  { key: "ALIGNED BULLISH", label: "Aligned Bullish", tone: "text-bull" },
+  { key: "SINGLE / UNCONFIRMED", label: "Single / Unconfirmed", tone: "" },
+  { key: "SIGNAL CONFLICT", label: "Signal Conflict", tone: "text-conflict" },
+  { key: "ALIGNED BEARISH", label: "Aligned Bearish", tone: "text-bear" },
+];
+
 export function ScorecardPage({ scorecard, onBack }: ScorecardPageProps) {
   const [win, setWin] = useState<WindowKey>("30d");
 
@@ -38,6 +49,8 @@ export function ScorecardPage({ scorecard, onBack }: ScorecardPageProps) {
 
   const models = scorecard ? Object.values(scorecard.models) : [];
   const hasSettled = Boolean(scorecard && scorecard.settled_dates_count > 0);
+  const confAll = scorecard?.confluence ?? null;
+  const confWin = confAll ? (confAll.windows?.[win] ?? confAll.windows?.all ?? confAll) : null;
 
   return (
     <article className="dossier-page scorecard-page" aria-labelledby="scorecard-title">
@@ -155,6 +168,75 @@ export function ScorecardPage({ scorecard, onBack }: ScorecardPageProps) {
             excess return over equal-weight constituents. Updated{" "}
             {formatUpdatedAt(scorecard.generated_at_utc)} IST.
           </p>
+
+          {confAll && confWin && confWin.n_dates > 0 && (
+            <section className="scorecard-confluence" aria-labelledby="confluence-scorecard-title">
+              <div className="scorecard-section-head">
+                <div>
+                  <h3 id="confluence-scorecard-title" className="scorecard-section-title">
+                    Confluence Track Record
+                  </h3>
+                  <p className="scorecard-sub">
+                    Realized T+{confAll.horizon}D performance split by 4-pillar alignment
+                    (Model Forecast, Trend, ≥1.5× Volume, and Validated Pattern).
+                  </p>
+                </div>
+                {confWin.aligned_spread_pct !== null && (
+                  <span
+                    className={`scorecard-spread-pill ${confWin.aligned_spread_pct >= 0 ? "text-bull" : "text-bear"}`}
+                  >
+                    Aligned Spread: {fmtOptPct(confWin.aligned_spread_pct, true)}
+                    {confWin.aligned_excess_spread_pct !== null
+                      ? ` · Ex Univ ${fmtOptPct(confWin.aligned_excess_spread_pct, true)}`
+                      : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="table-wrap">
+                <table className="ohlc-table scorecard-table">
+                  <thead>
+                    <tr>
+                      <th>Cohort</th>
+                      <th>Avg / Day</th>
+                      <th>Settled Obs</th>
+                      <th>Mean T+{confAll.horizon}D</th>
+                      <th>vs Univ</th>
+                      <th>Hit %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {COHORT_ORDER.map(({ key, label, tone }) => {
+                      const c = confWin.cohorts[key];
+                      const retBull = (c.mean_ret_pct ?? 0) >= 0;
+                      const exBull = (c.excess_vs_univ_pct ?? 0) >= 0;
+                      return (
+                        <tr key={key}>
+                          <td className={`col-strong ${tone}`}>{label}</td>
+                          <td>{c.avg_names_per_day.toFixed(1)}</td>
+                          <td>{c.n_obs.toLocaleString()}</td>
+                          <td className={c.mean_ret_pct !== null ? (retBull ? "text-bull" : "text-bear") : ""}>
+                            {fmtOptPct(c.mean_ret_pct, true)}
+                          </td>
+                          <td className={c.excess_vs_univ_pct !== null ? (exBull ? "text-bull" : "text-bear") : ""}>
+                            {fmtOptPct(c.excess_vs_univ_pct, true)}
+                          </td>
+                          <td>{fmtOptPct(c.hit_rate_pct)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="scorecard-footnote">
+                Graded across {confWin.n_dates} settled session(s) using causal candlestick
+                archives (<code>date ≤ signal date</code>). Hit % measures positive return for
+                Aligned Bullish, negative return for Aligned Bearish, and forecast sign accuracy
+                for Unconfirmed / Conflict cohorts.
+              </p>
+            </section>
+          )}
         </>
       )}
     </article>

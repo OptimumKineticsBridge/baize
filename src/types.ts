@@ -184,6 +184,38 @@ export interface ScorecardModel {
   history: ScorecardHistoryRow[];
 }
 
+export type ConfluenceCohortName =
+  | "ALIGNED BULLISH"
+  | "SINGLE / UNCONFIRMED"
+  | "SIGNAL CONFLICT"
+  | "ALIGNED BEARISH";
+
+export interface ConfluenceCohortMetrics {
+  n_dates_present: number;
+  n_obs: number;
+  avg_names_per_day: number;
+  mean_ret_pct: number | null;
+  excess_vs_univ_pct: number | null;
+  hit_rate_pct: number | null;
+}
+
+export interface ConfluenceWindowSummary {
+  n_dates: number;
+  aligned_spread_pct: number | null;
+  aligned_excess_spread_pct: number | null;
+  cohorts: Record<ConfluenceCohortName, ConfluenceCohortMetrics>;
+}
+
+export interface ConfluenceScorecard extends ConfluenceWindowSummary {
+  horizon: number;
+  settled_dates: string[];
+  windows?: {
+    "30d": ConfluenceWindowSummary | null;
+    "90d": ConfluenceWindowSummary | null;
+    all: ConfluenceWindowSummary | null;
+  };
+}
+
 export interface ScorecardBundle {
   schema_version: number;
   generated_at_utc: string;
@@ -192,6 +224,7 @@ export interface ScorecardBundle {
   settled_dates_count: number;
   pending_dates: string[];
   models: Record<string, ScorecardModel>;
+  confluence?: ConfluenceScorecard | null;
 }
 
 export interface DataHealthWarning {

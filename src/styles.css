@@ -1290,6 +1290,46 @@ body {
   line-height: 1.45;
 }
 
+.scorecard-confluence {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--rule);
+}
+
+.scorecard-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.scorecard-section-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 3.6vw, 25px);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.scorecard-spread-pill {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.text-conflict {
+  color: #b45309;
+}
+
+[data-theme="ink"] .text-conflict {
+  color: #fbbf24;
+}
+
 @media (min-width: 680px) {
   .lead-grid {
     grid-template-columns: 1fr 1.15fr;
