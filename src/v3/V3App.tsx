@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  computeProjectedRangePct,
+  buildStockHitStats,
   evaluateDataHealth,
   fetchByPath,
   fetchCandlesticks,
@@ -14,11 +14,14 @@ import {
   formatUpdatedAt,
   getStockTurnoverCr,
   loadWatchlist,
+  matchesTechFilter,
   saveWatchlist,
   shortModelName,
+  sortStocksByMode,
 } from "../api";
 import { ConsentBanner } from "../components/ConsentBanner";
 import { FreshnessBanner } from "../components/FreshnessBanner";
+import { HomeDesk } from "../components/HomeDesk";
 import { RegimePill } from "../components/RegimePill";
 import { ScorecardPage } from "../components/ScorecardPage";
 import { Sparkline } from "../components/Sparkline";
@@ -31,6 +34,7 @@ import type {
   SortMode,
   StockHistoryBundle,
   StockPrediction,
+  TechFilterMode,
   TurnoverFloor,
 } from "../types";
 import type { CandlestickBundle, CandlestickEntry } from "./types";
@@ -102,6 +106,7 @@ export function V3App() {
 
   const [query, setQuery] = useState<string>("");
   const [filter, setFilter] = useState<V3Filter>("all");
+  const [techFilter, setTechFilter] = useState<TechFilterMode>("all");
   const [patternFilter, setPatternFilter] = useState<string>("");
   const [turnoverFloor, setTurnoverFloor] = useState<TurnoverFloor>(loadTurnoverFloor);
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
@@ -343,6 +348,7 @@ export function V3App() {
       if (filter === "bullish" && s.pred_return_pct <= 0) return false;
       if (filter === "bearish" && s.pred_return_pct >= 0) return false;
       if (filter === "watchlist" && !watchSet.has(s.symbol)) return false;
+      if (!matchesTechFilter(techFilter, info)) return false;
       if (patternFilter && !info?.patterns.some((p) => p.name === patternFilter)) {
         return false;
       }
@@ -362,21 +368,13 @@ export function V3App() {
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      switch (sortMode) {
-        case "return_desc":
-          return b.pred_return_pct - a.pred_return_pct;
-        case "return_asc":
-          return a.pred_return_pct - b.pred_return_pct;
-        case "symbol_asc":
-          return a.symbol.localeCompare(b.symbol);
-        case "range_desc":
-          return computeProjectedRangePct(b) - computeProjectedRangePct(a);
-        default:
-          return b.pred_return_pct - a.pred_return_pct;
-      }
-    });
-  }, [payload, candlesData, turnoverFloor, query, filter, patternFilter, sortMode, watchSet, isConfluence]);
+    return sortStocksByMode(list, sortMode, candlesData);
+  }, [payload, candlesData, turnoverFloor, query, filter, techFilter, patternFilter, sortMode, watchSet, isConfluence]);
+
+  const hitStatsBySymbol = useMemo(
+    () => buildStockHitStats(stockHistory, activeOracle?.id ?? "consensus"),
+    [stockHistory, activeOracle]
+  );
 
   const activeStock = activeSymbol ? stockBySymbol.get(activeSymbol) ?? null : null;
   const activeCandle = activeSymbol ? candlesData?.stocks[activeSymbol] ?? null : null;
@@ -657,180 +655,328 @@ export function V3App() {
               </div>
             </section>
 
-            <section className="toolbar" aria-label="Search and filter">
-              <div className="search-line">
-                <span className="search-label">INDEX</span>
-                <input
-                  type="search"
-                  className="search-field"
-                  placeholder="Symbol, company, or pattern (e.g. Hammer, Doji, 锤子线)…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    className="clear-link"
-                    onClick={() => setQuery("")}
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+            <div className="home-layout">
+              <div className="home-main">
+                <section className="toolbar" aria-label="Search and filter">
+                  <div className="search-line">
+                    <span className="search-label">INDEX</span>
+                    <input
+                      type="search"
+                      className="search-field"
+                      placeholder="Symbol, company, or pattern (e.g. Hammer, Doji, 锤子线)…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                    {query && (
+                      <button
+                        type="button"
+                        className="clear-link"
+                        onClick={() => setQuery("")}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
 
-              <div className="tab-strip">
-                <div className="tabs" role="tablist">
-                  {(
-                    [
-                      ["all", `All (${summary.total_stocks})`],
-                      ["patterns", `Patterns (${counts.withPat})`],
-                      ["confluence", `Confluence (${counts.confluence})`],
-                      ["bullish", `Advancing`],
-                      ["bearish", `Declining`],
-                      ["watchlist", `Pinned (${watchlist.length})`],
-                    ] as Array<[V3Filter, string]>
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      role="tab"
-                      aria-selected={filter === mode}
-                      className={`tab-link ${filter === mode ? "active" : ""}`}
-                      onClick={() => setFilter(mode)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {candlesData && (
-                  <select
-                    className="inline-select turnover-inline"
-                    aria-label="Minimum 20-day turnover filter"
-                    value={turnoverFloor}
-                    onChange={(e) => {
-                      const v = Number(e.target.value) as TurnoverFloor;
-                      setTurnoverFloor(v);
-                      try {
-                        localStorage.setItem(TURNOVER_KEY, String(v));
-                      } catch {
-                        // ignore
-                      }
-                    }}
-                  >
-                    <option value={0}>Liquidity: All</option>
-                    <option value={10}>Turnover ≥ ₹10 Cr</option>
-                    <option value={25}>Turnover ≥ ₹25 Cr</option>
-                  </select>
-                )}
-
-                <select
-                  className="inline-select sort-inline"
-                  aria-label="Sort ledger"
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                >
-                  <option value="return_desc">Sort: Return ↓</option>
-                  <option value="return_asc">Sort: Return ↑</option>
-                  <option value="range_desc">Sort: Swing ↓</option>
-                  <option value="symbol_asc">Sort: A – Z</option>
-                </select>
-              </div>
-            </section>
-
-            {filteredStocks.length === 0 ? (
-              <div className="notice-box">
-                <p>No issues match this filter combination.</p>
-              </div>
-            ) : (
-              <section className="ledger" aria-label="Constituent forecast ledger">
-                <div className="ledger-head" aria-hidden="true">
-                  <span>#</span>
-                  <span>Issue · Candle Reading</span>
-                  <span className="col-spark">Path</span>
-                  <span className="col-ret">5D Est.</span>
-                </div>
-
-                {filteredStocks.map((stock) => {
-                  const isBull = stock.pred_return_pct >= 0;
-                  const watched = watchSet.has(stock.symbol);
-                  const rank = rankBySymbol.get(stock.symbol) ?? 0;
-                  const info = candlesData?.stocks[stock.symbol];
-                  const topPat = info?.patterns[0];
-                  const aligned = isConfluence(stock, info);
-
-                  return (
-                    <article
-                      key={stock.symbol}
-                      className="ledger-row"
-                      onClick={() => openStock(stock.symbol)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          openStock(stock.symbol);
-                        }
-                      }}
-                      tabIndex={0}
-                      role="button"
-                    >
-                      <div className="row-rank">
-                        <span>{String(rank).padStart(2, "0")}</span>
+                  <div className="tab-strip">
+                    <div className="tabs" role="tablist">
+                      {(
+                        [
+                          ["all", `All (${summary.total_stocks})`],
+                          ["patterns", `Patterns (${counts.withPat})`],
+                          ["confluence", `Confluence (${counts.confluence})`],
+                          ["bullish", `Advancing`],
+                          ["bearish", `Declining`],
+                          ["watchlist", `Pinned (${watchlist.length})`],
+                        ] as Array<[V3Filter, string]>
+                      ).map(([mode, label]) => (
                         <button
+                          key={mode}
                           type="button"
-                          className={`pin-btn ${watched ? "active" : ""}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggleWatch(stock.symbol);
-                          }}
-                          aria-label={watched ? `Unpin ${stock.symbol}` : `Pin ${stock.symbol}`}
+                          role="tab"
+                          aria-selected={filter === mode}
+                          className={`tab-link ${filter === mode ? "active" : ""}`}
+                          onClick={() => setFilter(mode)}
                         >
-                          {watched ? "★" : "☆"}
+                          {label}
                         </button>
-                      </div>
+                      ))}
+                    </div>
 
-                      <div className="row-issue">
-                        <div className="issue-top">
-                          <span className="issue-symbol">{stock.symbol}</span>
-                          {topPat && (
-                            <span className={`pat-badge bias-${topPat.bias}`}>
-                              {topPat.kanji} {topPat.name}
-                            </span>
-                          )}
-                          {aligned && (
-                            <span className="confluence-mark" title="AI & Candlestick agree">
-                              ALIGN
-                            </span>
-                          )}
-                        </div>
-                        <div className="issue-meta-line">
-                          {formatINR(stock.last_close)} →{" "}
-                          <span className={isBull ? "text-bull" : "text-bear"}>
-                            {formatINR(stock.pred_end_close)}
-                          </span>
-                          {info?.technicals && (
-                            <span className="tech-inline">
-                              {" "}
-                              · RSI {info.technicals.rsi14 ?? "—"} ·{" "}
-                              {info.technicals.vol_ratio20}× VOL
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    {candlesData && (
+                      <select
+                        className="inline-select turnover-inline"
+                        aria-label="Minimum 20-day turnover filter"
+                        value={turnoverFloor}
+                        onChange={(e) => {
+                          const v = Number(e.target.value) as TurnoverFloor;
+                          setTurnoverFloor(v);
+                          try {
+                            localStorage.setItem(TURNOVER_KEY, String(v));
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                      >
+                        <option value={0}>Liquidity: All</option>
+                        <option value={10}>Turnover ≥ ₹10 Cr</option>
+                        <option value={25}>Turnover ≥ ₹25 Cr</option>
+                      </select>
+                    )}
 
-                      <div className="row-spark">
-                        <Sparkline stock={stock} />
-                      </div>
+                    <select
+                      className="inline-select sort-inline"
+                      aria-label="Sort ledger"
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as SortMode)}
+                    >
+                      <option value="return_desc">Sort: Return ↓</option>
+                      <option value="return_asc">Sort: Return ↑</option>
+                      <option value="range_desc">Sort: Swing ↓</option>
+                      <option value="vol_desc">Sort: Vol Surge ↓</option>
+                      <option value="adx_desc">Sort: ADX ↓</option>
+                      <option value="rsi_asc">Sort: RSI ↑</option>
+                      <option value="turnover_desc">Sort: Liquidity ↓</option>
+                      <option value="symbol_asc">Sort: A – Z</option>
+                    </select>
+                  </div>
 
-                      <div className="row-ret">
-                        <span className={`ret-stamp ${isBull ? "bull" : "bear"}`}>
-                          {formatPct(stock.pred_return_pct)}
-                        </span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            )}
+                  {candlesData && (
+                    <div className="tech-pills desktop-only" role="group" aria-label="PC technical screener">
+                      <span className="tech-pills-label">SCREENER</span>
+                      {(
+                        [
+                          ["all", "All"],
+                          ["oversold", "RSI < 35"],
+                          ["overbought", "RSI > 70"],
+                          ["trending", "ADX ≥ 25"],
+                          ["vol_surge", "Vol ≥ 1.5×"],
+                          ["patterns", "Candle Pattern"],
+                        ] as Array<[TechFilterMode, string]>
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`tech-pill ${techFilter === mode ? "active" : ""}`}
+                          onClick={() => setTechFilter(mode)}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                {filteredStocks.length === 0 ? (
+                  <div className="notice-box">
+                    <p>No issues match this filter combination.</p>
+                  </div>
+                ) : (
+                  <section className="ledger" aria-label="Constituent forecast ledger">
+                    <div className="ledger-head" aria-hidden="true">
+                      <span>#</span>
+                      <span>Issue · Candle Reading</span>
+                      <span className="pc-col col-num">1D / 20D</span>
+                      <span className="pc-col col-num">RSI / ADX</span>
+                      <span className="pc-col col-num">Vol× / ATR</span>
+                      <span className="pc-col col-num">Liqd / EMA50</span>
+                      <span className="pc-col col-num">Prior Hit</span>
+                      <span className="col-spark">Path</span>
+                      <span className="col-ret">5D Est.</span>
+                    </div>
+
+                    {filteredStocks.map((stock) => {
+                      const isBull = stock.pred_return_pct >= 0;
+                      const watched = watchSet.has(stock.symbol);
+                      const rank = rankBySymbol.get(stock.symbol) ?? 0;
+                      const info = candlesData?.stocks[stock.symbol];
+                      const tech = info?.technicals;
+                      const tvCr = getStockTurnoverCr(stock, info);
+                      const hitStat = hitStatsBySymbol.get(stock.symbol);
+                      const modelCalls =
+                        activeModelType === "consensus" && stock.model_calls
+                          ? Object.entries(stock.model_calls)
+                          : [];
+                      const topPat = info?.patterns[0];
+                      const aligned = isConfluence(stock, info);
+
+                      return (
+                        <article
+                          key={stock.symbol}
+                          className="ledger-row"
+                          onClick={() => openStock(stock.symbol)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              openStock(stock.symbol);
+                            }
+                          }}
+                          tabIndex={0}
+                          role="button"
+                        >
+                          <div className="row-rank">
+                            <span>{String(rank).padStart(2, "0")}</span>
+                            <button
+                              type="button"
+                              className={`pin-btn ${watched ? "active" : ""}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleWatch(stock.symbol);
+                              }}
+                              aria-label={watched ? `Unpin ${stock.symbol}` : `Pin ${stock.symbol}`}
+                            >
+                              {watched ? "★" : "☆"}
+                            </button>
+                          </div>
+
+                          <div className="row-issue">
+                            <div className="issue-top">
+                              <span className="issue-symbol">{stock.symbol}</span>
+                              {topPat && (
+                                <span className={`pat-badge bias-${topPat.bias}`}>
+                                  {topPat.kanji} {topPat.name}
+                                </span>
+                              )}
+                              {aligned && (
+                                <span className="confluence-mark" title="AI & Candlestick agree">
+                                  ALIGN
+                                </span>
+                              )}
+                            </div>
+                            <div className="issue-meta-line">
+                              {formatINR(stock.last_close)} →{" "}
+                              <span className={isBull ? "text-bull" : "text-bear"}>
+                                {formatINR(stock.pred_end_close)}
+                              </span>
+                              {tech && (
+                                <span className="tech-inline">
+                                  {" "}
+                                  · RSI {tech.rsi14 ?? "—"} ·{" "}
+                                  {tech.vol_ratio20}× VOL
+                                </span>
+                              )}
+                            </div>
+                            {modelCalls.length > 0 && (
+                              <div className="model-votes-line desktop-only">
+                                {modelCalls.map(([mId, val]) => (
+                                  <span
+                                    key={mId}
+                                    className={val >= 0 ? "text-bull" : "text-bear"}
+                                  >
+                                    {mId.replace("kronos-", "K-").replace("chronos-", "C-").replace("lgbm-", "L-")}{" "}
+                                    {formatPct(val)}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="pc-col pc-metric">
+                            <span
+                              className={
+                                typeof tech?.ret_1d_pct === "number"
+                                  ? tech.ret_1d_pct >= 0
+                                    ? "text-bull"
+                                    : "text-bear"
+                                  : "muted-val"
+                              }
+                            >
+                              {typeof tech?.ret_1d_pct === "number"
+                                ? formatPct(tech.ret_1d_pct)
+                                : "—"}
+                            </span>
+                            <span className="pc-sub">
+                              {typeof tech?.ret_20d_pct === "number"
+                                ? formatPct(tech.ret_20d_pct)
+                                : "—"}
+                            </span>
+                          </div>
+
+                          <div className="pc-col pc-metric">
+                            <span
+                              className={
+                                tech?.rsi14 != null
+                                  ? tech.rsi14 < 35
+                                    ? "text-bull"
+                                    : tech.rsi14 > 70
+                                      ? "text-bear"
+                                      : ""
+                                  : "muted-val"
+                              }
+                            >
+                              {tech?.rsi14 != null ? tech.rsi14.toFixed(0) : "—"}
+                            </span>
+                            <span className="pc-sub">
+                              {tech?.adx14 != null ? `${tech.adx14.toFixed(0)} ADX` : "—"}
+                            </span>
+                          </div>
+
+                          <div className="pc-col pc-metric">
+                            <span className={tech && tech.vol_ratio20 >= 1.5 ? "text-bull" : ""}>
+                              {tech ? `${tech.vol_ratio20.toFixed(1)}×` : "—"}
+                            </span>
+                            <span className="pc-sub">
+                              {tech?.atr14_pct != null ? `${tech.atr14_pct.toFixed(1)}%` : "—"}
+                            </span>
+                          </div>
+
+                          <div className="pc-col pc-metric">
+                            <span>{tvCr != null ? `₹${tvCr.toFixed(0)}Cr` : "—"}</span>
+                            <span
+                              className={`pc-sub ${
+                                tech
+                                  ? tech.ema50_gap_pct >= 0
+                                    ? "text-bull"
+                                    : "text-bear"
+                                  : ""
+                              }`}
+                            >
+                              {tech ? formatPct(tech.ema50_gap_pct) : "—"}
+                            </span>
+                          </div>
+
+                          <div className="pc-col pc-metric">
+                            {hitStat ? (
+                              <>
+                                <span>
+                                  {Math.round((hitStat.hits / hitStat.settled) * 100)}%
+                                </span>
+                                <span className="pc-sub">
+                                  {hitStat.hits}/{hitStat.settled}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="muted-val">—</span>
+                            )}
+                          </div>
+
+                          <div className="row-spark">
+                            <Sparkline stock={stock} />
+                          </div>
+
+                          <div className="row-ret">
+                            <span className={`ret-stamp ${isBull ? "bull" : "bear"}`}>
+                              {formatPct(stock.pred_return_pct)}
+                            </span>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </section>
+                )}
+              </div>
+
+              <HomeDesk
+                indexData={indexData}
+                payload={payload}
+                candlesData={candlesData}
+                scorecard={scorecard}
+                activeModelId={activeOracle?.id ?? "consensus"}
+                onSelectModel={(id) => setSelectedModelId(id)}
+                onOpenStock={openStock}
+                onOpenScorecard={openScorecard}
+              />
+            </div>
 
             <footer className="colophon">
               <div className="colophon-seal" aria-hidden="true">

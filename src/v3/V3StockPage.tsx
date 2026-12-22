@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { formatINR, formatPct, formatShortDate } from "../api";
+import { formatINR, formatPct, formatShortDate, getStockTurnoverCr } from "../api";
 import { RiskSizingCard } from "../components/RiskSizingCard";
 import { SignalDecompositionCard } from "../components/SignalDecompositionCard";
 import type { ModelComparisonRow } from "../components/StockSheet";
@@ -96,6 +96,7 @@ export function V3StockPage({
   const highMax = Math.max(...stock.forecast.map((d) => d.high));
   const lowMin = Math.min(...stock.forecast.map((d) => d.low));
   const tech = candleInfo?.technicals;
+  const tvCr = getStockTurnoverCr(stock, candleInfo ?? undefined);
   const patterns = candleInfo?.patterns ?? [];
   const activePattern =
     (selectedPatternId ? patterns.find((p) => p.id === selectedPatternId) : null) ??
@@ -204,9 +205,24 @@ export function V3StockPage({
             {formatINR(lowMin)} – {formatINR(highMax)}
           </strong>
         </div>
+        <div className="sheet-metric desktop-only">
+          <span className="metric-label">Universe Rank</span>
+          <strong className="metric-value">
+            {rank && totalStocks ? `#${rank} / ${totalStocks}` : rank ? `#${rank}` : "—"}
+          </strong>
+        </div>
+        <div className="sheet-metric desktop-only">
+          <span className="metric-label">20D Turnover · Vol×</span>
+          <strong className="metric-value">
+            {tvCr != null ? `₹${tvCr.toFixed(1)} Cr` : "—"}
+            {tech ? ` · ${tech.vol_ratio20.toFixed(1)}×` : ""}
+          </strong>
+        </div>
       </section>
 
-      <section ref={chartSectionRef} className="dossier-block chart-section">
+      <div className="dossier-grid">
+        <div className="dossier-primary">
+          <section ref={chartSectionRef} className="dossier-block chart-section">
         <div className="chart-section-head">
           <span>
             CANDLES + VOLUME → {modelLabel.toUpperCase()}
@@ -424,101 +440,105 @@ export function V3StockPage({
         </section>
       )}
 
-      <RiskSizingCard stock={stock} candleInfo={candleInfo} />
-
-      <SignalDecompositionCard
-        stock={stock}
-        rank={rank}
-        totalStocks={totalStocks}
-        candleInfo={candleInfo}
-        calibration={calibration}
-      />
-
-      <StockTrackRecordCard
-        symbol={stock.symbol}
-        activeModelId={activeModelId}
-        activeModelLabel={modelLabel}
-        rows={stockHistoryRows}
-      />
-
-      {comparisonRows.length > 1 && (
-        <section className="dossier-block compare-strip">
-          <span className="kicker">Oracle Comparison · Tap to switch</span>
-          <div className="compare-grid">
-            {comparisonRows.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                className={`compare-cell ${row.isCurrent ? "current" : ""}`}
-                onClick={() => onSelectModel(row.id)}
-              >
-                <span className="compare-label">{row.label}</span>
-                <strong className={row.predReturnPct >= 0 ? "text-bull" : "text-bear"}>
-                  {formatPct(row.predReturnPct)}
-                </strong>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      <section className="dossier-block">
-        <span className="kicker">Daily Forecast Schedule</span>
-        <div className="table-wrap">
-          <table className="ohlc-table">
-            <thead>
-              {modelType === "ohlc" ? (
-                <tr>
-                  <th>Date</th>
-                  <th>Open</th>
-                  <th>High</th>
-                  <th>Low</th>
-                  <th>Close</th>
-                  <th>Δ vs Last</th>
-                </tr>
-              ) : (
-                <tr>
-                  <th>Date</th>
-                  <th>{modelType === "quantile" ? "p10" : "Low"}</th>
-                  <th>{modelType === "quantile" ? "Median" : "Mean"}</th>
-                  <th>{modelType === "quantile" ? "p90" : "High"}</th>
-                  <th>Δ vs Last</th>
-                </tr>
-              )}
-            </thead>
-            <tbody>
-              {stock.forecast.map((day) => {
-                const diffPct =
-                  ((day.close - stock.last_close) / stock.last_close) * 100;
-                return modelType === "ohlc" ? (
-                  <tr key={day.date}>
-                    <td>{formatShortDate(day.date)}</td>
-                    <td>{(day.open ?? day.close).toFixed(1)}</td>
-                    <td>{day.high.toFixed(1)}</td>
-                    <td>{day.low.toFixed(1)}</td>
-                    <td className="col-strong">{day.close.toFixed(1)}</td>
-                    <td className={diffPct >= 0 ? "text-bull" : "text-bear"}>
-                      {formatPct(diffPct)}
-                    </td>
-                  </tr>
-                ) : (
-                  <tr key={day.date}>
-                    <td>{formatShortDate(day.date)}</td>
-                    <td>{(day.p10 ?? day.low).toFixed(1)}</td>
-                    <td className="col-strong">
-                      {(day.p50 ?? day.close).toFixed(1)}
-                    </td>
-                    <td>{(day.p90 ?? day.high).toFixed(1)}</td>
-                    <td className={diffPct >= 0 ? "text-bull" : "text-bear"}>
-                      {formatPct(diffPct)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <section className="dossier-block">
+            <span className="kicker">Daily Forecast Schedule</span>
+            <div className="table-wrap">
+              <table className="ohlc-table">
+                <thead>
+                  {modelType === "ohlc" ? (
+                    <tr>
+                      <th>Date</th>
+                      <th>Open</th>
+                      <th>High</th>
+                      <th>Low</th>
+                      <th>Close</th>
+                      <th>Δ vs Last</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th>Date</th>
+                      <th>{modelType === "quantile" ? "p10" : "Low"}</th>
+                      <th>{modelType === "quantile" ? "Median" : "Mean"}</th>
+                      <th>{modelType === "quantile" ? "p90" : "High"}</th>
+                      <th>Δ vs Last</th>
+                    </tr>
+                  )}
+                </thead>
+                <tbody>
+                  {stock.forecast.map((day) => {
+                    const diffPct =
+                      ((day.close - stock.last_close) / stock.last_close) * 100;
+                    return modelType === "ohlc" ? (
+                      <tr key={day.date}>
+                        <td>{formatShortDate(day.date)}</td>
+                        <td>{(day.open ?? day.close).toFixed(1)}</td>
+                        <td>{day.high.toFixed(1)}</td>
+                        <td>{day.low.toFixed(1)}</td>
+                        <td className="col-strong">{day.close.toFixed(1)}</td>
+                        <td className={diffPct >= 0 ? "text-bull" : "text-bear"}>
+                          {formatPct(diffPct)}
+                        </td>
+                      </tr>
+                    ) : (
+                      <tr key={day.date}>
+                        <td>{formatShortDate(day.date)}</td>
+                        <td>{(day.p10 ?? day.low).toFixed(1)}</td>
+                        <td className="col-strong">
+                          {(day.p50 ?? day.close).toFixed(1)}
+                        </td>
+                        <td>{(day.p90 ?? day.high).toFixed(1)}</td>
+                        <td className={diffPct >= 0 ? "text-bull" : "text-bear"}>
+                          {formatPct(diffPct)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
-      </section>
+
+        <div className="dossier-rail">
+          <RiskSizingCard stock={stock} candleInfo={candleInfo} />
+
+          <SignalDecompositionCard
+            stock={stock}
+            rank={rank}
+            totalStocks={totalStocks}
+            candleInfo={candleInfo}
+            calibration={calibration}
+          />
+
+          <StockTrackRecordCard
+            symbol={stock.symbol}
+            activeModelId={activeModelId}
+            activeModelLabel={modelLabel}
+            rows={stockHistoryRows}
+          />
+
+          {comparisonRows.length > 1 && (
+            <section className="dossier-block compare-strip">
+              <span className="kicker">Oracle Comparison · Tap to switch</span>
+              <div className="compare-grid">
+                {comparisonRows.map((row) => (
+                  <button
+                    key={row.id}
+                    type="button"
+                    className={`compare-cell ${row.isCurrent ? "current" : ""}`}
+                    onClick={() => onSelectModel(row.id)}
+                  >
+                    <span className="compare-label">{row.label}</span>
+                    <strong className={row.predReturnPct >= 0 ? "text-bull" : "text-bear"}>
+                      {formatPct(row.predReturnPct)}
+                    </strong>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      </div>
     </article>
   );
 }

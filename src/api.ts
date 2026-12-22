@@ -10,8 +10,10 @@ import type {
   ScorecardBundle,
   ScreenIndex,
   ScreenPayload,
+  SortMode,
   StockHistoryBundle,
   StockPrediction,
+  TechFilterMode,
 } from "./types";
 import type { CandlestickBundle, CandlestickEntry } from "./v3/types";
 
@@ -260,4 +262,81 @@ export function computeProjectedRangePct(stock: StockPrediction): number {
 export function shortModelName(model: string): string {
   const parts = model.split("/");
   return parts[parts.length - 1] || model;
+}
+
+export function buildStockHitStats(
+  stockHistory: StockHistoryBundle | null,
+  modelId: string,
+): Map<string, { hits: number; settled: number }> {
+  const out = new Map<string, { hits: number; settled: number }>();
+  if (!stockHistory?.stocks) return out;
+  const horizon = modelId === "lgbm-3d" ? 3 : 5;
+  for (const [sym, entry] of Object.entries(stockHistory.stocks)) {
+    let hits = 0;
+    let settled = 0;
+    for (const r of entry.rows) {
+      const pred = r.p[modelId];
+      const act = horizon === 3 ? r.a3 : r.a5;
+      if (typeof pred !== "number" || typeof act !== "number") continue;
+      settled += 1;
+      if ((pred > 0 && act > 0) || (pred < 0 && act < 0) || (pred === 0 && act === 0)) {
+        hits += 1;
+      }
+    }
+    if (settled > 0) out.set(sym, { hits, settled });
+  }
+  return out;
+}
+
+export function sortStocksByMode(
+  list: StockPrediction[],
+  sortMode: SortMode,
+  candles: CandlestickBundle | null,
+): StockPrediction[] {
+  return [...list].sort((a, b) => {
+    const ta = candles?.stocks[a.symbol]?.technicals;
+    const tb = candles?.stocks[b.symbol]?.technicals;
+    switch (sortMode) {
+      case "return_desc":
+        return b.pred_return_pct - a.pred_return_pct;
+      case "return_asc":
+        return a.pred_return_pct - b.pred_return_pct;
+      case "symbol_asc":
+        return a.symbol.localeCompare(b.symbol);
+      case "range_desc":
+        return computeProjectedRangePct(b) - computeProjectedRangePct(a);
+      case "vol_desc":
+        return (tb?.vol_ratio20 ?? -1) - (ta?.vol_ratio20 ?? -1);
+      case "adx_desc":
+        return (tb?.adx14 ?? -1) - (ta?.adx14 ?? -1);
+      case "rsi_asc":
+        return (ta?.rsi14 ?? 999) - (tb?.rsi14 ?? 999);
+      case "turnover_desc":
+        return (
+          (getStockTurnoverCr(b, candles?.stocks[b.symbol]) ?? -1) -
+          (getStockTurnoverCr(a, candles?.stocks[a.symbol]) ?? -1)
+        );
+    }
+  });
+}
+
+export function matchesTechFilter(
+  techFilter: TechFilterMode,
+  cEntry: CandlestickEntry | undefined,
+): boolean {
+  const tech = cEntry?.technicals;
+  switch (techFilter) {
+    case "all":
+      return true;
+    case "oversold":
+      return tech?.rsi14 != null && tech.rsi14 < 35;
+    case "overbought":
+      return tech?.rsi14 != null && tech.rsi14 > 70;
+    case "trending":
+      return tech?.adx14 != null && tech.adx14 >= 25;
+    case "vol_surge":
+      return Boolean(tech && tech.vol_ratio20 >= 1.5);
+    case "patterns":
+      return Boolean(cEntry && cEntry.patterns.length > 0);
+  }
 }

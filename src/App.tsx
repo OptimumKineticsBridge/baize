@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  computeProjectedRangePct,
+  buildStockHitStats,
   evaluateDataHealth,
   fetchByPath,
   fetchCandlesticks,
@@ -15,8 +15,10 @@ import {
   formatUpdatedAt,
   getStockTurnoverCr,
   loadWatchlist,
+  matchesTechFilter,
   saveWatchlist,
   shortModelName,
+  sortStocksByMode,
 } from "./api";
 import { ConsentBanner } from "./components/ConsentBanner";
 import { FreshnessBanner } from "./components/FreshnessBanner";
@@ -358,7 +360,6 @@ export function App() {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
       const cEntry = candlesData?.stocks[s.symbol];
-      const tech = cEntry?.technicals;
       if (turnoverFloor > 0) {
         const tv = getStockTurnoverCr(s, cEntry);
         if (tv === null || tv < turnoverFloor) return false;
@@ -367,21 +368,7 @@ export function App() {
       if (filter === "bearish" && s.pred_return_pct >= 0) return false;
       if (filter === "agree" && s.agreement_dir === "split") return false;
       if (filter === "watchlist" && !watchSet.has(s.symbol)) return false;
-      if (techFilter === "oversold" && (tech?.rsi14 === null || tech?.rsi14 === undefined || tech.rsi14 >= 35)) {
-        return false;
-      }
-      if (techFilter === "overbought" && (tech?.rsi14 === null || tech?.rsi14 === undefined || tech.rsi14 <= 70)) {
-        return false;
-      }
-      if (techFilter === "trending" && (tech?.adx14 === null || tech?.adx14 === undefined || tech.adx14 < 25)) {
-        return false;
-      }
-      if (techFilter === "vol_surge" && (!tech || tech.vol_ratio20 < 1.5)) {
-        return false;
-      }
-      if (techFilter === "patterns" && (!cEntry || cEntry.patterns.length === 0)) {
-        return false;
-      }
+      if (!matchesTechFilter(techFilter, cEntry)) return false;
       if (q) {
         return (
           s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
@@ -390,54 +377,13 @@ export function App() {
       return true;
     });
 
-    return [...list].sort((a, b) => {
-      const ta = candlesData?.stocks[a.symbol]?.technicals;
-      const tb = candlesData?.stocks[b.symbol]?.technicals;
-      switch (sortMode) {
-        case "return_desc":
-          return b.pred_return_pct - a.pred_return_pct;
-        case "return_asc":
-          return a.pred_return_pct - b.pred_return_pct;
-        case "symbol_asc":
-          return a.symbol.localeCompare(b.symbol);
-        case "range_desc":
-          return computeProjectedRangePct(b) - computeProjectedRangePct(a);
-        case "vol_desc":
-          return (tb?.vol_ratio20 ?? -1) - (ta?.vol_ratio20 ?? -1);
-        case "adx_desc":
-          return (tb?.adx14 ?? -1) - (ta?.adx14 ?? -1);
-        case "rsi_asc":
-          return (ta?.rsi14 ?? 999) - (tb?.rsi14 ?? 999);
-        case "turnover_desc":
-          return (
-            (getStockTurnoverCr(b, candlesData?.stocks[b.symbol]) ?? -1) -
-            (getStockTurnoverCr(a, candlesData?.stocks[a.symbol]) ?? -1)
-          );
-      }
-    });
+    return sortStocksByMode(list, sortMode, candlesData);
   }, [payload, candlesData, turnoverFloor, query, filter, techFilter, sortMode, watchSet]);
 
-  const hitStatsBySymbol = useMemo(() => {
-    const out = new Map<string, { hits: number; settled: number }>();
-    if (!stockHistory?.stocks) return out;
-    const modelId = activeOracle?.id ?? "consensus";
-    const horizon = modelId === "lgbm-3d" ? 3 : 5;
-    for (const [sym, entry] of Object.entries(stockHistory.stocks)) {
-      let hits = 0;
-      let settled = 0;
-      for (const r of entry.rows) {
-        const pred = r.p[modelId];
-        const act = horizon === 3 ? r.a3 : r.a5;
-        if (typeof pred !== "number" || typeof act !== "number") continue;
-        settled += 1;
-        if ((pred > 0 && act > 0) || (pred < 0 && act < 0) || (pred === 0 && act === 0)) {
-          hits += 1;
-        }
-      }
-      if (settled > 0) out.set(sym, { hits, settled });
-    }
-    return out;
-  }, [stockHistory, activeOracle]);
+  const hitStatsBySymbol = useMemo(
+    () => buildStockHitStats(stockHistory, activeOracle?.id ?? "consensus"),
+    [stockHistory, activeOracle]
+  );
 
   const summary = payload?.summary;
   const activeFilteredIdx = activeStock
