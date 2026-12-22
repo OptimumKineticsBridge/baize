@@ -2011,11 +2011,6 @@ body {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
     gap: 24px;
   }
-  .home-rail,
-  .dossier-rail {
-    position: sticky;
-    top: 16px;
-  }
 }
 
 .desk-card {
