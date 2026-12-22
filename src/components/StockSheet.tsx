@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { formatINR, formatPct, formatShortDate } from "../api";
+import { formatINR, formatPct, formatShortDate, getStockTurnoverCr } from "../api";
 import type { ConsensusCalibration, ModelType, StockHistoryRow, StockPrediction } from "../types";
 import type { CandlestickEntry } from "../v3/types";
 import { ForecastChart } from "./ForecastChart";
@@ -75,6 +75,8 @@ export function StockSheet({
   const highMax = Math.max(...stock.forecast.map((d) => d.high));
   const lowMin = Math.min(...stock.forecast.map((d) => d.low));
   const highVolatility = Math.abs(stock.pred_return_pct) >= 10;
+  const tech = candleInfo?.technicals;
+  const tvCr = getStockTurnoverCr(stock, candleInfo ?? undefined);
 
   return (
     <article className="dossier-page" aria-labelledby="sheet-title">
@@ -165,6 +167,19 @@ export function StockSheet({
               {formatINR(lowMin)} – {formatINR(highMax)}
             </strong>
           </div>
+          <div className="sheet-metric desktop-only">
+            <span className="metric-label">Universe Rank</span>
+            <strong className="metric-value">
+              {rank && totalStocks ? `#${rank} / ${totalStocks}` : rank ? `#${rank}` : "—"}
+            </strong>
+          </div>
+          <div className="sheet-metric desktop-only">
+            <span className="metric-label">20D Turnover · Vol×</span>
+            <strong className="metric-value">
+              {tvCr != null ? `₹${tvCr.toFixed(1)} Cr` : "—"}
+              {tech ? ` · ${tech.vol_ratio20.toFixed(1)}×` : ""}
+            </strong>
+          </div>
         </div>
 
         {comparisonRows.length > 1 && (
@@ -221,12 +236,80 @@ export function StockSheet({
                   )}
                 </span>
               </div>
-              <ForecastChart
+            <ForecastChart
                 stock={stock}
                 modelType={modelType}
                 actualCandles={candleInfo?.recent_candles ?? []}
               />
             </div>
+
+            {tech && (
+              <section className="dossier-block tech-matrix-card desktop-only" aria-label="Full technical telemetry">
+                <div className="desk-head">
+                  <span className="kicker">Multi-Horizon Price &amp; Technical Matrix</span>
+                  <span className="desk-meta">
+                    10D Trend: {tech.trend_10d.toUpperCase()} ·{" "}
+                    {tech.ema20_above_50 ? "EMA20 > EMA50" : "EMA20 < EMA50"}
+                  </span>
+                </div>
+                <div className="tech-matrix-grid">
+                  <div>
+                    <span className="metric-label">1D / 5D / 20D Ret</span>
+                    <strong className="metric-value">
+                      {typeof tech.ret_1d_pct === "number" ? formatPct(tech.ret_1d_pct) : "—"} /{" "}
+                      {formatPct(tech.ret_5d_pct)} / {formatPct(tech.ret_20d_pct)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="metric-label">RSI (14) · Stoch %K</span>
+                    <strong className="metric-value">
+                      {tech.rsi14 != null ? tech.rsi14.toFixed(1) : "—"} ·{" "}
+                      {tech.stoch_k != null ? tech.stoch_k.toFixed(0) : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="metric-label">ADX (14) · MACD Hist</span>
+                    <strong className="metric-value">
+                      {tech.adx14 != null ? tech.adx14.toFixed(1) : "—"} ·{" "}
+                      {tech.macd_hist != null ? tech.macd_hist.toFixed(2) : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="metric-label">vs EMA20 / EMA50</span>
+                    <strong className="metric-value">
+                      {formatPct(tech.ema20_gap_pct)} / {formatPct(tech.ema50_gap_pct)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="metric-label">Bollinger %B · ATR14</span>
+                    <strong className="metric-value">
+                      {tech.bb_pct != null ? `${(tech.bb_pct * 100).toFixed(0)}%` : "—"} ·{" "}
+                      {tech.atr14_pct != null ? `${tech.atr14_pct.toFixed(2)}%` : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="metric-label">Rel Vol (20D) · Liqd</span>
+                    <strong className="metric-value">
+                      {tech.vol_ratio20.toFixed(2)}× ·{" "}
+                      {tvCr != null ? `₹${tvCr.toFixed(1)} Cr` : "—"}
+                    </strong>
+                  </div>
+                </div>
+
+                {candleInfo && candleInfo.patterns.length > 0 && (
+                  <div className="tech-patterns-list">
+                    {candleInfo.patterns.map((pat) => (
+                      <div key={pat.id} className="tech-pattern-item">
+                        <span className={`pat-bias ${pat.bias}`}>
+                          {pat.kanji} {pat.name} ({pat.bias.toUpperCase()})
+                        </span>
+                        <span className="desk-sub">{pat.note}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
             <div className="table-wrap">
               <table className="ohlc-table">

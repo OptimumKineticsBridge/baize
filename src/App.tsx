@@ -34,6 +34,7 @@ import type {
   SortMode,
   StockHistoryBundle,
   StockPrediction,
+  TechFilterMode,
   TurnoverFloor,
 } from "./types";
 import type { CandlestickBundle } from "./v3/types";
@@ -93,6 +94,7 @@ export function App() {
 
   const [query, setQuery] = useState<string>("");
   const [filter, setFilter] = useState<FilterMode>("all");
+  const [techFilter, setTechFilter] = useState<TechFilterMode>("all");
   const [turnoverFloor, setTurnoverFloor] = useState<TurnoverFloor>(loadTurnoverFloor);
   const [sortMode, setSortMode] = useState<SortMode>("return_desc");
   const [watchlist, setWatchlist] = useState<string[]>(() => loadWatchlist());
@@ -355,14 +357,31 @@ export function App() {
   const filteredStocks = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = (payload?.results ?? []).filter((s) => {
+      const cEntry = candlesData?.stocks[s.symbol];
+      const tech = cEntry?.technicals;
       if (turnoverFloor > 0) {
-        const tv = getStockTurnoverCr(s, candlesData?.stocks[s.symbol]);
+        const tv = getStockTurnoverCr(s, cEntry);
         if (tv === null || tv < turnoverFloor) return false;
       }
       if (filter === "bullish" && s.pred_return_pct <= 0) return false;
       if (filter === "bearish" && s.pred_return_pct >= 0) return false;
       if (filter === "agree" && s.agreement_dir === "split") return false;
       if (filter === "watchlist" && !watchSet.has(s.symbol)) return false;
+      if (techFilter === "oversold" && (tech?.rsi14 === null || tech?.rsi14 === undefined || tech.rsi14 >= 35)) {
+        return false;
+      }
+      if (techFilter === "overbought" && (tech?.rsi14 === null || tech?.rsi14 === undefined || tech.rsi14 <= 70)) {
+        return false;
+      }
+      if (techFilter === "trending" && (tech?.adx14 === null || tech?.adx14 === undefined || tech.adx14 < 25)) {
+        return false;
+      }
+      if (techFilter === "vol_surge" && (!tech || tech.vol_ratio20 < 1.5)) {
+        return false;
+      }
+      if (techFilter === "patterns" && (!cEntry || cEntry.patterns.length === 0)) {
+        return false;
+      }
       if (q) {
         return (
           s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)
@@ -372,6 +391,8 @@ export function App() {
     });
 
     return [...list].sort((a, b) => {
+      const ta = candlesData?.stocks[a.symbol]?.technicals;
+      const tb = candlesData?.stocks[b.symbol]?.technicals;
       switch (sortMode) {
         case "return_desc":
           return b.pred_return_pct - a.pred_return_pct;
@@ -381,9 +402,42 @@ export function App() {
           return a.symbol.localeCompare(b.symbol);
         case "range_desc":
           return computeProjectedRangePct(b) - computeProjectedRangePct(a);
+        case "vol_desc":
+          return (tb?.vol_ratio20 ?? -1) - (ta?.vol_ratio20 ?? -1);
+        case "adx_desc":
+          return (tb?.adx14 ?? -1) - (ta?.adx14 ?? -1);
+        case "rsi_asc":
+          return (ta?.rsi14 ?? 999) - (tb?.rsi14 ?? 999);
+        case "turnover_desc":
+          return (
+            (getStockTurnoverCr(b, candlesData?.stocks[b.symbol]) ?? -1) -
+            (getStockTurnoverCr(a, candlesData?.stocks[a.symbol]) ?? -1)
+          );
       }
     });
-  }, [payload, candlesData, turnoverFloor, query, filter, sortMode, watchSet]);
+  }, [payload, candlesData, turnoverFloor, query, filter, techFilter, sortMode, watchSet]);
+
+  const hitStatsBySymbol = useMemo(() => {
+    const out = new Map<string, { hits: number; settled: number }>();
+    if (!stockHistory?.stocks) return out;
+    const modelId = activeOracle?.id ?? "consensus";
+    const horizon = modelId === "lgbm-3d" ? 3 : 5;
+    for (const [sym, entry] of Object.entries(stockHistory.stocks)) {
+      let hits = 0;
+      let settled = 0;
+      for (const r of entry.rows) {
+        const pred = r.p[modelId];
+        const act = horizon === 3 ? r.a3 : r.a5;
+        if (typeof pred !== "number" || typeof act !== "number") continue;
+        settled += 1;
+        if ((pred > 0 && act > 0) || (pred < 0 && act < 0) || (pred === 0 && act === 0)) {
+          hits += 1;
+        }
+      }
+      if (settled > 0) out.set(sym, { hits, settled });
+    }
+    return out;
+  }, [stockHistory, activeOracle]);
 
   const summary = payload?.summary;
   const activeFilteredIdx = activeStock
@@ -758,9 +812,38 @@ export function App() {
                   <option value="return_desc">Sort: Return ↓</option>
                   <option value="return_asc">Sort: Return ↑</option>
                   <option value="range_desc">Sort: Swing ↓</option>
+                  <option value="vol_desc">Sort: Vol Surge ↓</option>
+                  <option value="adx_desc">Sort: ADX ↓</option>
+                  <option value="rsi_asc">Sort: RSI ↑</option>
+                  <option value="turnover_desc">Sort: Liquidity ↓</option>
                   <option value="symbol_asc">Sort: A – Z</option>
                 </select>
               </div>
+
+              {candlesData && (
+                <div className="tech-pills desktop-only" role="group" aria-label="PC technical screener">
+                  <span className="tech-pills-label">SCREENER</span>
+                  {(
+                    [
+                      ["all", "All"],
+                      ["oversold", "RSI < 35"],
+                      ["overbought", "RSI > 70"],
+                      ["trending", "ADX ≥ 25"],
+                      ["vol_surge", "Vol ≥ 1.5×"],
+                      ["patterns", "Candle Pattern"],
+                    ] as Array<[TechFilterMode, string]>
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`tech-pill ${techFilter === mode ? "active" : ""}`}
+                      onClick={() => setTechFilter(mode)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </section>
 
             {filteredStocks.length === 0 ? (
@@ -776,6 +859,11 @@ export function App() {
                 <div className="ledger-head" aria-hidden="true">
                   <span>#</span>
                   <span>Issue</span>
+                  <span className="pc-col col-num">1D / 20D</span>
+                  <span className="pc-col col-num">RSI / ADX</span>
+                  <span className="pc-col col-num">Vol× / ATR</span>
+                  <span className="pc-col col-num">Liqd / EMA50</span>
+                  <span className="pc-col col-num">Prior Hit</span>
                   <span className="col-spark">Path</span>
                   <span className="col-ret">5D Est.</span>
                 </div>
@@ -784,6 +872,14 @@ export function App() {
                   const isBull = stock.pred_return_pct >= 0;
                   const watched = watchSet.has(stock.symbol);
                   const rank = rankBySymbol.get(stock.symbol) ?? 0;
+                  const cEntry = candlesData?.stocks[stock.symbol];
+                  const tech = cEntry?.technicals;
+                  const tvCr = getStockTurnoverCr(stock, cEntry);
+                  const hitStat = hitStatsBySymbol.get(stock.symbol);
+                  const modelCalls =
+                    activeModelType === "consensus" && stock.model_calls
+                      ? Object.entries(stock.model_calls)
+                      : [];
                   const hasAgree =
                     activeModelType === "consensus" &&
                     stock.model_count &&
@@ -838,10 +934,10 @@ export function App() {
                                 : "SPLIT"}
                             </span>
                           )}
-                          {candlesData?.stocks[stock.symbol]?.patterns[0] ? (
+                          {cEntry?.patterns[0] ? (
                             <span className="candle-badge">
-                              {candlesData.stocks[stock.symbol].patterns[0].kanji}{" "}
-                              {candlesData.stocks[stock.symbol].patterns[0].name}
+                              {cEntry.patterns[0].kanji}{" "}
+                              {cEntry.patterns[0].name}
                             </span>
                           ) : null}
                         </div>
@@ -852,6 +948,102 @@ export function App() {
                             {formatINR(stock.pred_end_close)}
                           </span>
                         </div>
+                        {modelCalls.length > 0 && (
+                          <div className="model-votes-line desktop-only">
+                            {modelCalls.map(([mId, val]) => (
+                              <span
+                                key={mId}
+                                className={val >= 0 ? "text-bull" : "text-bear"}
+                              >
+                                {mId.replace("kronos-", "K-").replace("chronos-", "C-").replace("lgbm-", "L-")}{" "}
+                                {formatPct(val)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pc-col pc-metric">
+                        <span
+                          className={
+                            typeof tech?.ret_1d_pct === "number"
+                              ? tech.ret_1d_pct >= 0
+                                ? "text-bull"
+                                : "text-bear"
+                              : "muted-val"
+                          }
+                        >
+                          {typeof tech?.ret_1d_pct === "number"
+                            ? formatPct(tech.ret_1d_pct)
+                            : "—"}
+                        </span>
+                        <span className="pc-sub">
+                          {typeof tech?.ret_20d_pct === "number"
+                            ? formatPct(tech.ret_20d_pct)
+                            : "—"}
+                        </span>
+                      </div>
+
+                      <div className="pc-col pc-metric">
+                        <span
+                          className={
+                            tech?.rsi14 != null
+                              ? tech.rsi14 < 35
+                                ? "text-bull"
+                                : tech.rsi14 > 70
+                                  ? "text-bear"
+                                  : ""
+                              : "muted-val"
+                          }
+                        >
+                          {tech?.rsi14 != null ? tech.rsi14.toFixed(0) : "—"}
+                        </span>
+                        <span className="pc-sub">
+                          {tech?.adx14 != null ? `${tech.adx14.toFixed(0)} ADX` : "—"}
+                        </span>
+                      </div>
+
+                      <div className="pc-col pc-metric">
+                        <span
+                          className={
+                            tech && tech.vol_ratio20 >= 1.5 ? "text-bull" : ""
+                          }
+                        >
+                          {tech ? `${tech.vol_ratio20.toFixed(1)}×` : "—"}
+                        </span>
+                        <span className="pc-sub">
+                          {tech?.atr14_pct != null ? `${tech.atr14_pct.toFixed(1)}%` : "—"}
+                        </span>
+                      </div>
+
+                      <div className="pc-col pc-metric">
+                        <span>{tvCr != null ? `₹${tvCr.toFixed(0)}Cr` : "—"}</span>
+                        <span
+                          className={`pc-sub ${
+                            tech
+                              ? tech.ema50_gap_pct >= 0
+                                ? "text-bull"
+                                : "text-bear"
+                              : ""
+                          }`}
+                        >
+                          {tech ? `${formatPct(tech.ema50_gap_pct)}` : "—"}
+                        </span>
+                      </div>
+
+                      <div className="pc-col pc-metric">
+                        {hitStat ? (
+                          <>
+                            <span>
+                              {Math.round((hitStat.hits / hitStat.settled) * 100)}%
+                            </span>
+                            <span className="pc-sub">
+                              {hitStat.hits}/{hitStat.settled}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="muted-val">—</span>
+                        )}
                       </div>
 
                       <div className="row-spark">

@@ -135,7 +135,22 @@ export interface ScreenIndex {
 export type TurnoverFloor = 0 | 10 | 25;
 
 export type FilterMode = "all" | "bullish" | "bearish" | "agree" | "watchlist";
-export type SortMode = "return_desc" | "return_asc" | "symbol_asc" | "range_desc";
+export type TechFilterMode =
+  | "all"
+  | "oversold"
+  | "overbought"
+  | "trending"
+  | "vol_surge"
+  | "patterns";
+export type SortMode =
+  | "return_desc"
+  | "return_asc"
+  | "symbol_asc"
+  | "range_desc"
+  | "vol_desc"
+  | "adx_desc"
+  | "rsi_asc"
+  | "turnover_desc";
 
 export interface ScorecardWindow {
   n_dates: number;

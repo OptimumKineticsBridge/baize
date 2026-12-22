@@ -372,6 +372,8 @@ export function V3App() {
           return a.symbol.localeCompare(b.symbol);
         case "range_desc":
           return computeProjectedRangePct(b) - computeProjectedRangePct(a);
+        default:
+          return b.pred_return_pct - a.pred_return_pct;
       }
     });
   }, [payload, candlesData, turnoverFloor, query, filter, patternFilter, sortMode, watchSet, isConfluence]);
