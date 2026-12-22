@@ -873,6 +873,14 @@ export function App() {
                 Printed {formatUpdatedAt(payload.generated_at_utc)} IST
                 {payload.elapsed_seconds ? ` · ${payload.elapsed_seconds}s` : ""}
                 {payload.devices?.length ? ` · ${payload.devices.length}× T4` : ""}
+                {" · "}
+                <a
+                  href="https://www.tradingview.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Charts by TradingView
+                </a>
               </p>
             </footer>
           </>

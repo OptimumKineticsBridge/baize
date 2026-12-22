@@ -17,6 +17,7 @@ import {
   type Time,
 } from "lightweight-charts";
 import { formatINR, formatShortDate } from "../api";
+import { tradingViewChartUrl } from "../chartUrl";
 import type { ModelType, StockPrediction } from "../types";
 import type { ActualCandle, NisonPattern } from "../v3/types";
 
@@ -182,6 +183,7 @@ export function TradingViewCandleChart({
 
   const [hovered, setHovered] = useState<BarInspect | null>(null);
   const activeInspect = hovered ?? defaultInspect;
+  const tvChartUrl = useMemo(() => tradingViewChartUrl(stock.symbol), [stock.symbol]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -418,6 +420,19 @@ export function TradingViewCandleChart({
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
+    const syncLogoLink = () => {
+      const logo = el.querySelector<HTMLAnchorElement>("a#tv-attr-logo");
+      if (logo) {
+        logo.href = tvChartUrl;
+        logo.rel = "noopener noreferrer";
+        logo.title = `Open ${stock.symbol} chart on TradingView`;
+      }
+    };
+    syncLogoLink();
+
+    const logoObserver = new MutationObserver(syncLogoLink);
+    logoObserver.observe(el, { childList: true });
+
     // Sync Paper/Ink theme switches dynamically without rebuilding chart
     const mo = new MutationObserver(() => {
       const nextTheme = readTheme();
@@ -436,6 +451,7 @@ export function TradingViewCandleChart({
         rightPriceScale: { borderColor: pal.border },
         timeScale: { borderColor: pal.border },
       });
+      syncLogoLink();
     });
     mo.observe(document.documentElement, {
       attributes: true,
@@ -443,12 +459,13 @@ export function TradingViewCandleChart({
     });
 
     return () => {
+      logoObserver.disconnect();
       mo.disconnect();
       chart.unsubscribeCrosshairMove(onCrosshair);
       chart.remove();
       chartRef.current = null;
     };
-  }, [actual, futureForecast, height, inspectByDate, lastActualDate, modelType, primaryPattern, showMarkers, stock.last_close, stock.pred_return_pct]);
+  }, [actual, futureForecast, height, inspectByDate, lastActualDate, modelType, primaryPattern, showMarkers, stock.last_close, stock.pred_return_pct, stock.symbol, tvChartUrl]);
 
   const pctBar = activeInspect && activeInspect.open > 0
     ? ((activeInspect.close - activeInspect.open) / activeInspect.open) * 100
@@ -490,7 +507,16 @@ export function TradingViewCandleChart({
         aria-label={`TradingView chart for ${stock.symbol}`}
       />
       <div className="tv-chart-hint">
-        TradingView Lightweight Charts · Drag to pan · Scroll/pinch to zoom · Gold borders mark selected pattern
+        <a
+          className="tv-chart-link"
+          href={tvChartUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`Open ${stock.symbol} live chart on TradingView`}
+        >
+          TradingView Lightweight Charts ↗
+        </a>
+        {" · Drag to pan · Scroll/pinch to zoom · Gold borders mark selected pattern"}
       </div>
     </div>
   );

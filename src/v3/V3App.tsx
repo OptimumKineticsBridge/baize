@@ -841,6 +841,14 @@ export function V3App() {
               </p>
               <p className="colophon-meta">
                 Updated {formatUpdatedAt(payload.generated_at_utc)} IST
+                {" · "}
+                <a
+                  href="https://www.tradingview.com/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Charts by TradingView
+                </a>
               </p>
             </footer>
           </>

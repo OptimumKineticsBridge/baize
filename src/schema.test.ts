@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { tradingViewChartUrl } from "./chartUrl.ts";
 import {
   parseCandlestickBundle,
   parseScorecardBundle,
@@ -223,5 +224,20 @@ test("parseStockHistoryBundle validates per-stock history map", () => {
       dates: ["2026-12-11"],
       stocks: { RELIANCE: { rows: [] } },
     })
+  );
+});
+
+test("tradingViewChartUrl formats NSE symbols cleanly", () => {
+  assert.equal(
+    tradingViewChartUrl("RELIANCE"),
+    "https://www.tradingview.com/chart/?symbol=NSE%3ARELIANCE"
+  );
+  assert.equal(
+    tradingViewChartUrl("BAJAJ-AUTO"),
+    "https://www.tradingview.com/chart/?symbol=NSE%3ABAJAJ_AUTO"
+  );
+  assert.equal(
+    tradingViewChartUrl("m&m"),
+    "https://www.tradingview.com/chart/?symbol=NSE%3AM%26M"
   );
 });
