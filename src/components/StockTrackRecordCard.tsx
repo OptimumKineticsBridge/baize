@@ -49,6 +49,8 @@ export function StockTrackRecordCard({
       "lgbm-5d",
       "lgbm-3d",
       "kronos-base",
+      "chronos-3-small",
+      "chronos-3-base",
       "chronos-2",
       "chronos-bolt",
     ];
@@ -56,7 +58,12 @@ export function StockTrackRecordCard({
     for (const r of rows) {
       for (const k of Object.keys(r.p)) present.add(k);
     }
-    return order.filter((m) => present.has(m));
+    return [
+      ...order.filter((m) => present.has(m)),
+      ...Array.from(present)
+        .filter((m) => !order.includes(m))
+        .sort(),
+    ];
   }, [rows]);
 
   if (!rows || rows.length === 0) return null;
