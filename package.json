@@ -10,6 +10,7 @@
     "test": "node --test src/schema.test.ts src/risk.test.ts src/signalDecomposition.test.ts"
   },
   "dependencies": {
+    "lightweight-charts": "^5.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

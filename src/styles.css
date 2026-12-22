@@ -1845,3 +1845,72 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── TradingView Lightweight Charts Wrapper ── */
+.tv-chart-wrap {
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: var(--paper-bright);
+  padding: 6px 8px 6px;
+}
+
+.tv-ohlc-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-soft);
+}
+
+.tv-ohlc-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-fc-tag {
+  font-style: normal;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  padding: 0 4px;
+  border-radius: 2px;
+  color: var(--seal);
+  border: 1px solid var(--seal);
+}
+
+.tv-fit-btn {
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  padding: 1px 7px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tv-fit-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.tv-chart-canvas {
+  width: 100%;
+  position: relative;
+}
+
+.tv-chart-hint {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--ink-muted);
+}

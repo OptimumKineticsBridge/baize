@@ -202,6 +202,7 @@ export function StockSheet({
         <div className="chart-section">
           <div className="chart-section-head">
             <span>
+              {candleInfo?.recent_candles?.length ? "CANDLES + VOLUME → " : ""}
               {modelType === "ohlc"
                 ? "FIVE-DAY OHLC TRAJECTORY"
                 : modelType === "quantile"
@@ -214,11 +215,15 @@ export function StockSheet({
                   <i className="leg-up" /> Rising <i className="leg-dn" /> Falling
                 </>
               ) : (
-                <>Shaded band</>
+                <>Median + p10/p90 bounds</>
               )}
             </span>
           </div>
-          <ForecastChart stock={stock} modelType={modelType} />
+          <ForecastChart
+            stock={stock}
+            modelType={modelType}
+            actualCandles={candleInfo?.recent_candles ?? []}
+          />
         </div>
 
         <RiskSizingCard stock={stock} candleInfo={candleInfo} />
