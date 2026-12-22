@@ -22,6 +22,7 @@ import {
 import { ConsentBanner } from "../components/ConsentBanner";
 import { FreshnessBanner } from "../components/FreshnessBanner";
 import { HomeDesk } from "../components/HomeDesk";
+import { ModelsPage } from "../components/ModelsPage";
 import { RegimePill } from "../components/RegimePill";
 import { ScorecardPage } from "../components/ScorecardPage";
 import { Sparkline } from "../components/Sparkline";
@@ -56,12 +57,14 @@ function loadTurnoverFloor(): TurnoverFloor {
 type RouteState =
   | { view: "ledger" }
   | { view: "scorecard" }
+  | { view: "models" }
   | { view: "stock"; symbol: string }
   | { view: "guide"; patternId: string | null };
 
 function readRouteFromHash(): RouteState {
   const h = window.location.hash;
   if (h === "#/scorecard") return { view: "scorecard" };
+  if (h === "#/models") return { view: "models" };
   const sm = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
   if (sm) return { view: "stock", symbol: decodeURIComponent(sm[1]).toUpperCase() };
   const gm = h.match(/^#\/guide(?:\/([a-z0-9_]*))?$/i);
@@ -153,6 +156,14 @@ export function V3App() {
     }
     window.location.hash = "#/scorecard";
     setRoute({ view: "scorecard" });
+  }, []);
+
+  const openModels = useCallback(() => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = "#/models";
+    setRoute({ view: "models" });
   }, []);
 
   const goBack = useCallback(() => {
@@ -432,6 +443,14 @@ export function V3App() {
             <button
               type="button"
               className="utility-btn"
+              onClick={openModels}
+              title="How each forecast model and causal gate works"
+            >
+              MODELS
+            </button>
+            <button
+              type="button"
+              className="utility-btn"
               onClick={() => openGuide()}
               title="Learn Japanese candlestick patterns"
             >
@@ -544,6 +563,14 @@ export function V3App() {
 
         {route.view === "scorecard" && (
           <ScorecardPage scorecard={scorecard} onBack={goBack} />
+        )}
+
+        {route.view === "models" && (
+          <ModelsPage
+            scorecard={scorecard}
+            onBack={goBack}
+            onOpenScorecard={openScorecard}
+          />
         )}
 
         {route.view === "guide" && (

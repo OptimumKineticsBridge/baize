@@ -23,6 +23,7 @@ import {
 import { ConsentBanner } from "./components/ConsentBanner";
 import { FreshnessBanner } from "./components/FreshnessBanner";
 import { HomeDesk } from "./components/HomeDesk";
+import { ModelsPage } from "./components/ModelsPage";
 import { RegimePill } from "./components/RegimePill";
 import { ScorecardPage } from "./components/ScorecardPage";
 import { Sparkline } from "./components/Sparkline";
@@ -56,11 +57,13 @@ function loadTurnoverFloor(): TurnoverFloor {
 type AppRoute =
   | { view: "ledger" }
   | { view: "scorecard" }
+  | { view: "models" }
   | { view: "stock"; symbol: string };
 
 function readRouteFromHash(): AppRoute {
   const h = window.location.hash;
   if (h === "#/scorecard") return { view: "scorecard" };
+  if (h === "#/models") return { view: "models" };
   const m = h.match(/^#\/stock\/([A-Za-z0-9&_-]+)$/);
   if (m) return { view: "stock", symbol: decodeURIComponent(m[1]).toUpperCase() };
   return { view: "ledger" };
@@ -133,6 +136,14 @@ export function App() {
     }
     window.location.hash = "#/scorecard";
     setRoute({ view: "scorecard" });
+  }, []);
+
+  const openModels = useCallback(() => {
+    if (readRouteFromHash().view === "ledger") {
+      savedScrollY.current = window.scrollY;
+    }
+    window.location.hash = "#/models";
+    setRoute({ view: "models" });
   }, []);
 
   const closeStock = useCallback(() => {
@@ -439,6 +450,14 @@ export function App() {
             >
               SCORECARD
             </button>
+            <button
+              type="button"
+              className="utility-btn"
+              onClick={openModels}
+              title="How each forecast model and causal gate works"
+            >
+              MODELS
+            </button>
             <a className="utility-btn utility-link" href="/baize/v3/">
               V3 →
             </a>
@@ -556,7 +575,15 @@ export function App() {
           <ScorecardPage scorecard={scorecard} onBack={closeStock} />
         )}
 
-        {route.view !== "scorecard" && payload && summary && activeStock && (
+        {route.view === "models" && (
+          <ModelsPage
+            scorecard={scorecard}
+            onBack={closeStock}
+            onOpenScorecard={openScorecard}
+          />
+        )}
+
+        {route.view !== "scorecard" && route.view !== "models" && payload && summary && activeStock && (
           <StockSheet
             stock={activeStock}
             candleInfo={candlesData?.stocks[activeStock.symbol] ?? null}
