@@ -110,6 +110,17 @@ body {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.edition-date-select {
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  padding: 0 2px;
 }
 
 .utility-actions {

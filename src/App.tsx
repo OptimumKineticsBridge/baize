@@ -424,30 +424,32 @@ export function App() {
         <div className="masthead-utility">
           <span className="edition-line">
             {(payload?.universe ?? indexData?.universe ?? "nifty500").toUpperCase()} ·{" "}
-            {payload
-              ? formatShortDate(payload.last_market_date).toUpperCase()
-              : "EDITION"}
+            {indexData && indexData.history_dates.length > 0 ? (
+              <select
+                className="inline-select edition-date-select"
+                aria-label="Select archive date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                title="Switch archive edition date"
+              >
+                <option value="latest">
+                  {formatShortDate(indexData.latest_market_date).toUpperCase()} (LATEST)
+                </option>
+                {indexData.history_dates.map((d) => (
+                  <option key={d} value={d}>
+                    {formatShortDate(d).toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            ) : payload ? (
+              formatShortDate(payload.last_market_date).toUpperCase()
+            ) : (
+              "EDITION"
+            )}
             {activeOracle ? ` · ${activeOracle.label.toUpperCase()}` : ""}
           </span>
 
           <div className="utility-actions">
-            {indexData && indexData.history_dates.length > 0 && (
-              <select
-                className="inline-select"
-                aria-label="Select archive date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-              >
-                <option value="latest">
-                  Latest ({formatShortDate(indexData.latest_market_date)})
-                </option>
-                {indexData.history_dates.map((d) => (
-                  <option key={d} value={d}>
-                    {formatShortDate(d)}
-                  </option>
-                ))}
-              </select>
-            )}
             <button
               type="button"
               className="utility-btn"
